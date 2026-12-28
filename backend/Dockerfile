@@ -3,7 +3,7 @@
 ###############################
 
 # One FROM line per base image so Dependabot's docker ecosystem can bump it.
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS node-base
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node-base
 WORKDIR /app
 ENV TZ=UTC
 
