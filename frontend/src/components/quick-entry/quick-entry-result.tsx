@@ -72,6 +72,9 @@ export function QuickEntryResult({
       >
         {entry.name || 'Falta o nome'}
       </p>
+      {entry.notice ? (
+        <p className='mt-1 text-sm text-muted-foreground'>{entry.notice}</p>
+      ) : null}
       <dl className='mt-3'>
         {quickEntryRows(entry, now).map((row, index) => (
           <ResultRow key={row.label} row={row} index={index} />

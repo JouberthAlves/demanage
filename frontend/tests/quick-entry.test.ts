@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { buildExpensePayload, validateExpenseForm } from '@/lib/expense-form';
 import { buildIncomePayload, validateIncomeForm } from '@/lib/income-form';
+import { installmentProgress } from '@/lib/installments';
 import { type QuickEntryContext, readQuickEntry } from '@/lib/quick-entry';
 import {
   expenseFormFromQuickEntry,
@@ -118,6 +119,17 @@ test('with two numbers, the one that looks like money wins', () => {
   assert.deepEqual(brief('99 pop 23'), ['99 pop', 23, TODAY]);
   assert.deepEqual(brief('posto 7 R$ 200'), ['Posto 7', 200, TODAY]);
   assert.deepEqual(brief('2 pizzas 80'), ['2 pizzas', 80, TODAY]);
+  assert.deepEqual(brief('30 ovos 22'), ['30 ovos', 22, TODAY]);
+  assert.deepEqual(brief('gasolina 100 20 litros'), [
+    'Gasolina 20 litros',
+    100,
+    TODAY,
+  ]);
+  assert.deepEqual(brief('100 mercado 2 sacolas'), [
+    'Mercado 2 sacolas',
+    100,
+    TODAY,
+  ]);
   assert.deepEqual(brief('aluguel 1100 apto 12'), [
     'Aluguel apto 12',
     1100,
@@ -550,4 +562,85 @@ test('income payloads are the ones of the full form', () => {
     [monthly.name, monthly.receiveDay, monthly.startsAt, monthly.date],
     ['Aluguel', 5, '2026-12-05', null],
   );
+});
+
+test('installments become a monthly expense that ends', () => {
+  const parts = (text: string) => {
+    const entry = read(text);
+    assert.deepEqual(entry.issues, [], text);
+    return [
+      entry.name,
+      entry.amountCents! / 100,
+      entry.installments,
+      entry.date,
+      entry.endsOn,
+    ];
+  };
+  const tv = ['Tv', 100, 12, TODAY, '2027-11-14'];
+  for (const text of [
+    'tv 12x de 100',
+    'tv 12x 100',
+    'tv 12 x de R$ 100',
+    'tv 12 vezes de 100',
+    'tv 1200 em 12x',
+    'tv 1.200,00 em 12 vezes',
+    'tv 1200 em 12x de 100',
+    'tv parcelado em 12x de 100 sem juros',
+    'parcelei a tv em 12x de 100 no nubank',
+  ]) {
+    assert.deepEqual(parts(text), tv, text);
+  }
+  assert.deepEqual(parts('geladeira 10x de 189,90 dia 31'), [
+    'Geladeira',
+    189.9,
+    10,
+    '2026-12-31',
+    '2027-09-30',
+  ]);
+  assert.deepEqual(parts('sofá 100 em 3x'), [
+    'Sofá',
+    33.33,
+    3,
+    TODAY,
+    '2027-02-14',
+  ]);
+
+  const entry = read('tv 12x de 100 no nubank');
+  assert.deepEqual(
+    [entry.typeKey, entry.frequency, entry.card?.id],
+    ['parcela', 'mensal', 'c1'],
+  );
+  const form = expenseFormFromQuickEntry(entry, now);
+  assert.equal(
+    validateExpenseForm(form, { cards: [nubank], editing: false, now }),
+    null,
+  );
+  const payload = buildExpensePayload(form, { now });
+  assert.deepEqual(
+    [payload.startsAt, payload.endsAt, payload.dueDay, payload.category],
+    [TODAY, '2027-11-14', 14, 'parcela'],
+  );
+  const progress = installmentProgress(
+    expense({ ...payload, dueDay: 14 } as Partial<RecurringExpense>),
+    now,
+  );
+  assert.deepEqual([progress?.paid, progress?.total], [1, 12]);
+});
+
+test('what only looks like installments is not split', () => {
+  assert.deepEqual(brief('2x pizza 80'), ['2x pizza', 80, TODAY]);
+  assert.equal(read('2x pizza 80').installments, null);
+  const once = read('tv 1x de 100');
+  assert.deepEqual([once.frequency, once.amountCents], ['unica', 10_000]);
+  // 100 could be the total or each one: ask instead of guessing.
+  assert.deepEqual(issues('tv 100 12x'), ['amount']);
+});
+
+test('a salary typed by hand warns about the one in the profile', () => {
+  const incomes = [
+    { id: 's', name: 'Salário', type: 'salario', amount: 4200 } as Income,
+  ];
+  assert.match(read('recebi salário 4200', { incomes }).notice ?? '', /Perfil/);
+  assert.equal(read('recebi salário 4200').notice, null);
+  assert.equal(read('recebi 50 da Ana', { incomes }).notice, null);
 });

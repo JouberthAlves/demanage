@@ -1,4 +1,4 @@
-import { type DayKey, todayKey } from '@/lib/dates';
+import { addMonths, type DayKey, todayKey } from '@/lib/dates';
 import {
   readDate,
   readFrequency,
@@ -15,6 +15,7 @@ import {
   wordAt,
   wordSet,
 } from '@/lib/quick-entry-tokens';
+import { dayInMonth } from '@/lib/schedule';
 import type {
   Card,
   ExpenseFrequency,
@@ -49,12 +50,18 @@ export type QuickEntry = {
   date: DayKey | null;
   /** Day of the month of a recurring item (31 stays 31 in short months). */
   dayOfMonth: number | null;
+  /** "12x de 100": how many times `amountCents` is charged, once a month. */
+  installments: number | null;
+  /** Day of the last installment. */
+  endsOn: DayKey | null;
   payment: 'card' | 'pix' | 'unspecified';
   card: Card | null;
   /** Category or income type as the forms store it: built-in or `tag:<id>`. */
   typeKey: string;
   /** Name of the custom tag behind `typeKey`, when there is one. */
   tagName: string | null;
+  /** Something to check before saving; does not block it. */
+  notice: string | null;
   issues: QuickEntryIssue[];
 };
 
@@ -68,7 +75,7 @@ export type QuickEntryContext = {
 // ------------------------------------------------------------------- kind
 
 const INCOME_VERBS = wordSet('recebi recebo ganhei entrou caiu');
-const EXPENSE_VERBS = wordSet('gastei paguei comprei');
+const EXPENSE_VERBS = wordSet('gastei paguei comprei parcelei dividi');
 
 function readKind(tokens: Token[]): QuickEntry['kind'] {
   const verb = tokens.find(
@@ -238,9 +245,14 @@ function isNumberInName(tokens: Token[], index: number) {
   );
 }
 
+/** "30 ovos", "2 pizzas": a number followed by a plural counts things. */
+function isQuantity(tokens: Token[], index: number) {
+  return /^[a-z]{2,}s$/.test(wordAt(tokens, index + 1));
+}
+
 function amountAt(tokens: Token[], index: number): AmountMatch | null {
-  const token = tokens[index]!;
-  if (token.used) return null;
+  const token = tokens[index];
+  if (!token || token.used) return null;
   const dotted = DOT_AMOUNT.exec(token.norm);
   const match = dotted ?? AMOUNT.exec(token.norm);
   if (!match) return null;
@@ -297,26 +309,32 @@ function pickAmount(tokens: Token[]): AmountMatch | null {
   let candidates = found.filter(({ rank }) => rank === best);
   if (best !== 1) return candidates[0] ?? null;
 
-  // "99 23" is a R$ 23 ride with 99; otherwise "2 pizzas 80" costs 80.
-  if (candidates.length > 1) {
-    candidates = candidates.filter(
-      ({ index }) => !isNumberInName(tokens, index),
-    );
+  // "99 23" is a R$ 23 ride with 99, and "30 ovos 22" costs 22. When only
+  // names or quantities are left ("2 pizzas 80 reais" aside), the largest wins.
+  for (const isOther of [isNumberInName, isQuantity]) {
+    const money = candidates.filter(({ index }) => !isOther(tokens, index));
+    if (money.length > 0) candidates = money;
   }
   return candidates.reduce((top, match) =>
     match.cents > top.cents ? match : top,
   );
 }
 
-function readAmount(tokens: Token[]): {
-  cents: number | null;
-  issue: QuickEntryIssue | null;
-} {
-  const refuse = (message: string, missing = false) => ({
-    cents: null,
-    issue: { field: 'amount' as const, missing, message },
-  });
+type ReadAmount = { cents: number | null; issue: QuickEntryIssue | null };
 
+function refuseAmount(message: string, missing = false): ReadAmount {
+  return { cents: null, issue: { field: 'amount', missing, message } };
+}
+
+function checkAmount(cents: number): ReadAmount {
+  if (cents <= 0) return refuseAmount('O valor precisa ser maior que zero');
+  if (cents > MAX_CENTS) {
+    return refuseAmount('O valor vai até R$ 9.999.999.999,99');
+  }
+  return { cents, issue: null };
+}
+
+function readAmount(tokens: Token[]): ReadAmount {
   const match = pickAmount(tokens);
   if (!match) {
     const unreadable = tokens.find(
@@ -324,18 +342,81 @@ function readAmount(tokens: Token[]): {
     );
     // A lone "R$" is an amount still being typed, never part of the name.
     for (const token of tokens) if (token.norm === 'r$') token.used = true;
-    if (!unreadable) return refuse('Falta o valor', true);
+    if (!unreadable) return refuseAmount('Falta o valor', true);
     unreadable.used = true;
-    return refuse('Não entendi o valor. Escreva como 45,90');
+    return refuseAmount('Não entendi o valor. Escreva como 45,90');
   }
 
   const start = leadInStart(tokens, match.index, AMOUNT_LEAD_INS);
   consume(tokens, start, match.end - start);
-  if (match.cents <= 0) return refuse('O valor precisa ser maior que zero');
-  if (match.cents > MAX_CENTS) {
-    return refuse('O valor vai até R$ 9.999.999.999,99');
+  return checkAmount(match.cents);
+}
+
+// ----------------------------------------------------------- installments
+
+const INSTALLMENT_LEAD_INS = wordSet(
+  'em parcelado parcelada dividido dividida',
+);
+
+type Installments = {
+  count: number;
+  /** Value of each one; null when the sentence has the total instead. */
+  each: ReadAmount | null;
+};
+
+/** "12x de 100", "12x 99,90", "1200 em 12x", "300 em 3 vezes". */
+function readInstallments(tokens: Token[]): Installments | null {
+  for (const [index, { norm, used }] of tokens.entries()) {
+    const glued = /^(\d{1,3})x$/.exec(norm);
+    const spaced =
+      /^\d{1,3}$/.test(norm) && /^(x|vezes)$/.test(wordAt(tokens, index + 1));
+    const count = Number(glued?.[1] ?? (spaced ? norm : 0));
+    if (used || count < 1) continue;
+
+    const start = leadInStart(tokens, index, INSTALLMENT_LEAD_INS);
+    let end = index + (glued ? 1 : 2);
+    let valueAt = wordAt(tokens, end) === 'de' ? end + 1 : end;
+    if (wordAt(tokens, valueAt) === 'r$') valueAt += 1;
+    const each = amountAt(tokens, valueAt);
+    const total = each ? null : amountAt(tokens, start - 1);
+    // "2x pizza 80" is a quantity.
+    if (!each && !total && start === index) continue;
+
+    if (each) end = each.end;
+    if (/^(sem|com)$/.test(wordAt(tokens, end))) {
+      if (wordAt(tokens, end + 1) === 'juros') end += 2;
+    }
+    consume(tokens, start, end - start);
+    if (!each && start === index) {
+      // "tv 100 12x": nobody can tell if 100 is the total or each one.
+      return {
+        count,
+        each: refuseAmount(`Escreva "${count}x de 100" ou "1200 em ${count}x"`),
+      };
+    }
+    if (each) {
+      // "1200 em 12x de 100": the total repeats what is already known.
+      for (const position of tokens.keys()) {
+        const other = amountAt(tokens, position);
+        if (other && Math.abs(other.cents - each.cents * count) <= count) {
+          consume(tokens, position, other.end - position);
+        }
+      }
+    }
+    return { count, each: each ? checkAmount(each.cents) : null };
   }
-  return { cents: match.cents, issue: null };
+  return null;
+}
+
+/** Value of one installment out of whatever the sentence has. */
+function readInstallmentAmount(
+  tokens: Token[],
+  { count, each }: Installments,
+): ReadAmount {
+  if (each) return each;
+  const total = readAmount(tokens);
+  if (total.cents == null) return total;
+  return checkAmount(Math.round(total.cents / count));
 }
 
 // ------------------------------------------------------------------- name
@@ -479,6 +560,21 @@ function resolvePayment(
   };
 }
 
+/** The salary of the profile already enters by itself every month. */
+function salaryNotice(
+  kind: QuickEntry['kind'],
+  name: string,
+  incomes: Income[],
+) {
+  const repeated =
+    kind === 'income' &&
+    /\bsalario\b/.test(foldName(name)) &&
+    incomes.some((income) => income.type === 'salario');
+  return repeated
+    ? 'O salário do seu Perfil já entra sozinho todo mês. Salve só se este for outro.'
+    : null;
+}
+
 export function readQuickEntry(
   text: string,
   context: QuickEntryContext,
@@ -489,7 +585,10 @@ export function readQuickEntry(
   const issues: QuickEntryIssue[] = [];
 
   const kind = readKind(tokens);
-  const frequency = readFrequency(tokens);
+  const writtenFrequency = readFrequency(tokens);
+  const parts = readInstallments(tokens);
+  const installments = parts && parts.count > 1 ? parts.count : null;
+  const frequency = installments ? 'mensal' : writtenFrequency;
   const written = readDate(tokens);
   let cardMatch = findCard(tokens, cards);
   if (cardMatch)
@@ -498,7 +597,9 @@ export function readQuickEntry(
   const unnamedCard =
     kind === 'expense' && !cardMatch && !cash && readUnnamedCard(tokens);
 
-  const amount = readAmount(tokens);
+  const amount = parts
+    ? readInstallmentAmount(tokens, parts)
+    : readAmount(tokens);
   if (amount.issue) issues.push(amount.issue);
 
   let name = readName(tokens);
@@ -532,6 +633,11 @@ export function readQuickEntry(
     }
   }
 
+  const endsOn =
+    installments && date && dayOfMonth
+      ? dayInMonth(addMonths(date.slice(0, 7), installments - 1), dayOfMonth)
+      : null;
+
   const payment =
     kind === 'expense'
       ? resolvePayment(cardMatch, cash, unnamedCard, cards)
@@ -545,9 +651,14 @@ export function readQuickEntry(
     frequency,
     date,
     dayOfMonth,
+    installments,
+    endsOn,
     payment: payment.payment,
     card: payment.card,
-    ...readType(kind, name, context),
+    ...(installments && kind === 'expense'
+      ? { typeKey: 'parcela', tagName: null }
+      : readType(kind, name, context)),
+    notice: salaryNotice(kind, name, context.incomes),
     issues,
   };
 }

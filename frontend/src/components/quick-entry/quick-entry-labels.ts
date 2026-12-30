@@ -1,3 +1,4 @@
+import { formatLongMonth } from '@/components/calendar/format-day';
 import { EXPENSE_CATEGORY_LABELS, INCOME_TYPE_LABELS } from '@/data/labels';
 import { type DayKey, localDateFromDayKey, todayKey } from '@/lib/dates';
 import { formatCurrency } from '@/lib/format';
@@ -16,6 +17,16 @@ function formatWhen(day: DayKey, now: Date) {
     month: 'long',
     year: sameYear ? undefined : 'numeric',
   });
+}
+
+/** "12 de R$ 100,00, até novembro de 2027" */
+function formatInstallments({ amountCents, endsOn, installments }: QuickEntry) {
+  const each =
+    amountCents == null ? '' : ` de ${formatCurrency(fromCents(amountCents))}`;
+  const last = endsOn
+    ? `, até ${formatLongMonth(endsOn.slice(0, 7)).toLowerCase()}`
+    : '';
+  return `${installments}${each}${last}`;
 }
 
 function formatFrequency({ frequency, dayOfMonth }: QuickEntry) {
@@ -56,6 +67,9 @@ export function quickEntryRows(entry: QuickEntry, now: Date): QuickEntryRow[] {
       issue: issueOf('date'),
     },
     { label: 'Repete', value: formatFrequency(entry) },
+    ...(entry.installments
+      ? [{ label: 'Parcelas', value: formatInstallments(entry) }]
+      : []),
   ];
   if (entry.kind === 'income') {
     return [...rows, { label: 'Tipo', value: formatType(entry) }];
@@ -88,7 +102,7 @@ export function quickEntrySummary(entry: QuickEntry, now: Date) {
     .filter(({ value }) => value != null)
     .map(({ label, value }) => `${label}: ${value}`);
   const issues = entry.issues.map(({ message }) => message);
-  return [kind, amount, entry.name, ...rows, ...issues]
+  return [kind, amount, entry.name, ...rows, entry.notice, ...issues]
     .filter(Boolean)
     .join('. ');
 }

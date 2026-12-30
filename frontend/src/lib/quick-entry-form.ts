@@ -18,6 +18,7 @@ function scheduleInputs(entry: QuickEntry) {
         : '',
     month:
       recurring && entry.date ? String(Number(entry.date.slice(5, 7))) : null,
+    endsAt: entry.endsOn ?? '',
   };
 }
 
@@ -33,7 +34,7 @@ export function expenseFormFromQuickEntry(
   now: Date,
 ): ExpenseFormState {
   const base = emptyExpenseForm(now);
-  const { day, month } = scheduleInputs(entry);
+  const { day, month, endsAt } = scheduleInputs(entry);
   return {
     ...base,
     name: entry.name,
@@ -45,6 +46,7 @@ export function expenseFormFromQuickEntry(
     cardId: entry.card?.id ?? NO_CARD,
     dueDay: day,
     dueMonth: month ?? base.dueMonth,
+    endsAt,
     occurredAt:
       entry.frequency === 'unica' ? (entry.date ?? '') : base.occurredAt,
   };
@@ -56,7 +58,7 @@ export function incomeFormFromQuickEntry(
   now: Date,
 ): IncomeFormState {
   const base = emptyIncomeForm(now);
-  const { day, month } = scheduleInputs(entry);
+  const { day, month, endsAt } = scheduleInputs(entry);
   return {
     ...base,
     name: entry.name,
@@ -65,6 +67,7 @@ export function incomeFormFromQuickEntry(
     frequency: entry.frequency,
     receiveDay: day,
     receiveMonth: month ?? base.receiveMonth,
+    endsAt,
     date: entry.frequency === 'unica' ? (entry.date ?? '') : base.date,
   };
 }
