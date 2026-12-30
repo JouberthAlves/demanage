@@ -77,7 +77,7 @@ export function MonthToolbar({
           Hoje
         </Button>
       </div>
-      <dl className='grid grid-cols-3 gap-3 lg:flex lg:gap-7'>
+      <dl className='grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] gap-3 lg:flex lg:gap-7'>
         {totals.map((total) => (
           <div key={total.label} className='min-w-0'>
             <dt className='text-xs text-muted-foreground'>{total.label}</dt>

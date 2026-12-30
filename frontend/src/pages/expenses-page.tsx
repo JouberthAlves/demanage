@@ -22,6 +22,7 @@ import {
   ListError,
   ListFooter,
   ListLoading,
+  ListNotice,
 } from '@/components/shared/schedule-form/list-parts';
 import { Button } from '@/components/ui/button';
 import { useFinancialNow } from '@/hooks/use-financial-now';
@@ -54,11 +55,31 @@ export function ExpensesPage() {
   const summary =
     calendar.isError || calendar.isPending ? undefined : calendar.data?.summary;
   const monthlyTotal = useMonthlyExpenses();
-  const total = !summary
+  const total =
+    summaryMonth !== currentMonth
+      ? (summary?.expense ?? null)
+      : calendar.cashReady
+        ? monthlyTotal
+        : null;
+
+  // One button per screen: it brings back everything that failed.
+  const retry = {
+    retrying: list.isFetching || (calendar.isError && calendar.isFetching),
+    onRetry: () => {
+      if (list.isError) void list.refetch();
+      if (calendar.isError) void calendar.refetch();
+    },
+  };
+  const listFailed = list.isError && !list.loaded;
+  const notice = listFailed
     ? null
-    : summaryMonth === currentMonth
-      ? monthlyTotal
-      : summary.expense;
+    : list.isError
+      ? 'Não foi possível atualizar. A lista pode estar desatualizada.'
+      : !calendar.isError
+        ? null
+        : total === null
+          ? 'Não foi possível somar este mês.'
+          : 'Não foi possível calcular quanto falta pagar.';
 
   function openForm(expense: RecurringExpense | null) {
     if (expense) focus.remember(expense.id);
@@ -94,7 +115,7 @@ export function ExpensesPage() {
   return (
     <div>
       <title>Despesas | deManage</title>
-      <div className='mb-4 flex items-center justify-between gap-4 md:mb-6 md:items-start'>
+      <div className='mb-4 flex flex-wrap items-center justify-between gap-4 md:mb-6 md:items-start'>
         <div className='min-w-0 space-y-1'>
           <h1
             id={focus.titleId}
@@ -129,23 +150,8 @@ export function ExpensesPage() {
           customTags={list.customTags}
         />
 
-        {calendar.isError ? (
-          <div
-            role='alert'
-            className='mb-4 flex flex-wrap items-center gap-3 text-sm'
-          >
-            <span>Não foi possível somar este mês.</span>
-            <Button
-              size='sm'
-              variant='outline'
-              className='max-md:h-11'
-              disabled={calendar.isFetching}
-              onClick={() => void calendar.refetch()}
-            >
-              Tentar novamente
-            </Button>
-          </div>
-        ) : (
+        {notice ? <ListNotice message={notice} {...retry} /> : null}
+        {calendar.isError && total === null ? null : (
           <ExpenseSummaryHero
             month={month}
             currentMonth={currentMonth}
@@ -155,10 +161,13 @@ export function ExpensesPage() {
           />
         )}
 
-        {list.isLoading ? (
+        {listFailed ? (
+          <ListError
+            message='Não foi possível carregar as despesas.'
+            {...retry}
+          />
+        ) : !list.loaded ? (
           <ListLoading />
-        ) : list.isError ? (
-          <ListError message='Não foi possível carregar as despesas.' />
         ) : filtered.length === 0 ? (
           <ListEmpty
             icon={Receipt}
@@ -184,6 +193,7 @@ export function ExpensesPage() {
               rows={filtered}
               month={month}
               currentMonth={currentMonth}
+              now={now}
               pending={actions.pending}
               onPay={askPay}
               onOpen={(expense) => {

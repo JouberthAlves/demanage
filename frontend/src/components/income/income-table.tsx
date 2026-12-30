@@ -38,13 +38,13 @@ export function IncomeTable({
   onDelete,
 }: IncomeTableProps) {
   return (
-    <div className='hidden max-h-[70vh] overflow-auto rounded-xl border border-border bg-black/15 md:block'>
+    <div className='hidden max-h-[70vh] overflow-auto rounded-xl border border-border bg-black/15 lg:block'>
       <Table>
         <TableHeader className='sticky top-0 z-10 bg-card'>
           <TableRow className='hover:bg-transparent'>
             <TableHead>Nome</TableHead>
             <TableHead>Tipo</TableHead>
-            <TableHead>Frequência</TableHead>
+            <TableHead className='max-xl:hidden'>Frequência</TableHead>
             <TableHead>Recebe / previsto</TableHead>
             <TableHead>Término</TableHead>
             <TableHead className='text-right'>Valor</TableHead>
@@ -56,14 +56,14 @@ export function IncomeTable({
             const status = incomeStatus(income, now);
             return (
               <TableRow key={income.id}>
-                <TableCell className='font-medium'>
+                <TableCell className='min-w-40 font-medium whitespace-normal [overflow-wrap:anywhere]'>
                   {income.name}
                   <StatusNote note={status.note} className='mt-0.5' />
                 </TableCell>
                 <TableCell>
                   <IncomeTypeBadge income={income} />
                 </TableCell>
-                <TableCell className='text-muted-foreground'>
+                <TableCell className='text-muted-foreground max-xl:hidden'>
                   {INCOME_FREQUENCY_LABELS[income.frequency]}
                 </TableCell>
                 <TableCell className='text-muted-foreground'>

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { expensePayState, expenseStatusNote } from '@/lib/expense-pay-state';
+import {
+  expensePayState,
+  expenseStatusNote,
+  payLabel,
+} from '@/lib/expense-pay-state';
 import type { RecurringExpense } from '@/types/finance';
 
 const now = new Date('2026-10-10T15:00:00.000Z');
@@ -19,9 +23,20 @@ function expense(overrides: Partial<RecurringExpense> = {}): RecurringExpense {
   };
 }
 
+test('the payment button has two names in the whole app', () => {
+  // Due (or due today), closed invoice, and still ahead.
+  assert.equal(payLabel(expense(), now), 'Já paguei');
+  assert.equal(payLabel(expense({ dueDay: 10 }), now), 'Já paguei');
+  assert.equal(payLabel(expense({ dueDay: 11 }), now), 'Pagar agora');
+  assert.equal(
+    payLabel(expense({ isInvoice: true, frequency: 'unica' }), now),
+    'Já paguei',
+  );
+});
+
 test('already debited cash expense can be confirmed', () => {
   assert.deepEqual(expensePayState(expense(), now, false), {
-    label: 'Confirmar pagamento',
+    label: 'Já paguei',
     disabled: false,
   });
   assert.equal(expensePayState(expense(), now, true).disabled, true);
@@ -58,7 +73,7 @@ test('paid, card-only, one-off and not-yet-started states are disabled', () => {
 test('invoices are confirmed once per month', () => {
   const invoice = expense({ isInvoice: true, frequency: 'unica', dueDay: undefined });
   assert.deepEqual(expensePayState(invoice, now, false), {
-    label: 'Confirmar pagamento',
+    label: 'Já paguei',
     disabled: false,
   });
   const paid = {
@@ -93,10 +108,7 @@ test('the São Paulo day decides whether the debit day was reached', () => {
   const beforeDebit = new Date('2026-10-05T02:00:00.000Z');
   assert.equal(expensePayState(expense(), beforeDebit, false).label, 'Pagar agora');
   const afterDebit = new Date('2026-10-05T12:00:00.000Z');
-  assert.equal(
-    expensePayState(expense(), afterDebit, false).label,
-    'Confirmar pagamento',
-  );
+  assert.equal(expensePayState(expense(), afterDebit, false).label, 'Já paguei');
 });
 
 test('weekly expenses report progress and never ask for a confirmation', () => {

@@ -4,6 +4,10 @@ import { toast } from 'sonner';
 
 import { CardFormDialog } from '@/components/profile/card-form-dialog';
 import { CreditCardTile } from '@/components/profile/credit-card-tile';
+import {
+  ListError,
+  ListNotice,
+} from '@/components/shared/schedule-form/list-parts';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useDeleteCard } from '@/hooks/use-cards';
@@ -12,14 +16,18 @@ import type { Card } from '@/types/finance';
 
 type CardsSectionProps = {
   cards: Card[];
-  isLoading: boolean;
+  loaded: boolean;
   isError: boolean;
+  retrying: boolean;
+  onRetry: () => void;
 };
 
 export function CardsSection({
   cards,
-  isLoading,
+  loaded,
   isError,
+  retrying,
+  onRetry,
 }: CardsSectionProps) {
   const removeCard = useDeleteCard();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -67,13 +75,23 @@ export function CardsSection({
         </Button>
       </div>
 
-      {isLoading ? (
+      {isError && loaded ? (
+        <ListNotice
+          message='Não foi possível atualizar. Os cartões podem estar desatualizados.'
+          retrying={retrying}
+          onRetry={onRetry}
+        />
+      ) : null}
+
+      {isError && !loaded ? (
+        <ListError
+          message='Não foi possível carregar os cartões.'
+          retrying={retrying}
+          onRetry={onRetry}
+        />
+      ) : !loaded ? (
         <div className='flex h-40 items-center justify-center'>
           <Spinner className='size-5' />
-        </div>
-      ) : isError ? (
-        <div className='flex h-40 items-center justify-center rounded-xl border border-dashed border-rose-500/30 bg-rose-500/5 px-4 text-center text-sm text-rose-300'>
-          Não foi possível carregar os cartões.
         </div>
       ) : cards.length === 0 ? (
         <div className='flex h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-black/20 px-6 text-center'>

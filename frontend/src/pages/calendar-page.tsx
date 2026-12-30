@@ -13,7 +13,10 @@ import { useExpenseActions } from '@/components/expenses/use-expense-actions';
 import { IncomeConfirmReceiptDialog } from '@/components/income/income-confirm-receipt-dialog';
 import { useIncomeActions } from '@/components/income/use-income-actions';
 import { PageHeader } from '@/components/layout/page-header';
-import { ListLoading } from '@/components/shared/schedule-form/list-parts';
+import {
+  ListError,
+  ListLoading,
+} from '@/components/shared/schedule-form/list-parts';
 import { Button } from '@/components/ui/button';
 import { useFinancialNow } from '@/hooks/use-financial-now';
 import type { CalendarEventAction } from '@/lib/calendar-events';
@@ -81,6 +84,7 @@ export function CalendarPage() {
       {data && !calendar.isError ? (
         <OverdueInvoices
           events={data.overdue}
+          now={now}
           pending={pending}
           onAction={runAction}
         />
@@ -97,20 +101,11 @@ export function CalendarPage() {
         />
 
         {calendar.isError ? (
-          <div
-            role='alert'
-            className='flex flex-wrap items-center gap-3 rounded-lg border border-border p-4 text-sm'
-          >
-            <span>Não foi possível carregar o calendário.</span>
-            <Button
-              size='sm'
-              variant='outline'
-              disabled={calendar.isFetching}
-              onClick={() => void calendar.refetch()}
-            >
-              Tentar novamente
-            </Button>
-          </div>
+          <ListError
+            message='Não foi possível carregar o calendário.'
+            retrying={calendar.isFetching}
+            onRetry={() => void calendar.refetch()}
+          />
         ) : !data || calendar.isPending ? (
           <ListLoading />
         ) : (

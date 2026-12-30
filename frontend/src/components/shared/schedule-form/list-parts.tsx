@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { Search } from 'lucide-react';
 
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -150,9 +151,52 @@ export function ListLoading() {
   );
 }
 
-export function ListError({ message }: { message: string }) {
+type RetryProps = {
+  message: string;
+  retrying: boolean;
+  onRetry: () => void;
+};
+
+function RetryButton({ retrying, onRetry }: Omit<RetryProps, 'message'>) {
   return (
-    <div className={cn(STATE_BOX, 'h-28 text-destructive')}>{message}</div>
+    <Button
+      variant='outline'
+      size='sm'
+      className='max-lg:h-11'
+      disabled={retrying}
+      onClick={onRetry}
+    >
+      Tentar novamente
+    </Button>
+  );
+}
+
+/** Takes the place of a list that never arrived. */
+export function ListError({ message, ...retry }: RetryProps) {
+  return (
+    <div
+      role='alert'
+      className={cn(
+        STATE_BOX,
+        'min-h-28 flex-col gap-3 p-4 text-center text-sm',
+      )}
+    >
+      <p>{message}</p>
+      <RetryButton {...retry} />
+    </div>
+  );
+}
+
+/** Line above what is still on screen when a part of it could not load. */
+export function ListNotice({ message, ...retry }: RetryProps) {
+  return (
+    <div
+      role='alert'
+      className='mb-4 flex flex-wrap items-center gap-3 text-sm'
+    >
+      <p>{message}</p>
+      <RetryButton {...retry} />
+    </div>
   );
 }
 

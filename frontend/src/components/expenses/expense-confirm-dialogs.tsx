@@ -13,6 +13,7 @@ import {
   isExpenseAutoDebitedThisMonth,
   isExpenseInvoicePaidThisMonth,
 } from '@/lib/expense-schedule';
+import { formatCurrency } from '@/lib/format';
 import { formatDayKeyBr } from '@/lib/schedule-labels';
 import type { RecurringExpense } from '@/types/finance';
 
@@ -62,9 +63,9 @@ function PayDescription({
   if (variant === 'invoice') {
     return (
       <>
-        Isso registra o pagamento da fatura fechada em{' '}
+        {expense?.name}, {formatCurrency(expense?.amount ?? 0)}, fechada em{' '}
         {formatDayKeyBr(expense?.billingPeriodEnd) ?? 'data indisponível'}. O
-        valor sairá do caixa na data da confirmação.
+        valor sai do saldo hoje.
       </>
     );
   }

@@ -21,9 +21,16 @@ import { useAuthStore } from '@/stores/auth-store';
 
 type RecoverySectionProps = {
   hasRecoveryCode: boolean;
+  /** Both for the trusted devices, which load on their own. */
+  loadAttempt: number;
+  onRetry: () => void;
 };
 
-export function RecoverySection({ hasRecoveryCode }: RecoverySectionProps) {
+export function RecoverySection({
+  hasRecoveryCode,
+  loadAttempt,
+  onRetry,
+}: RecoverySectionProps) {
   const generateRecoveryCode = useAuthStore(
     (state) => state.generateRecoveryCode,
   );
@@ -95,7 +102,7 @@ export function RecoverySection({ hasRecoveryCode }: RecoverySectionProps) {
         ) : null}
       </section>
 
-      <TrustedDeviceSection />
+      <TrustedDeviceSection loadAttempt={loadAttempt} onRetry={onRetry} />
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}

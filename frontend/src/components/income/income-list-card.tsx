@@ -20,7 +20,7 @@ type IncomeListCardProps = {
   onDelete: () => void;
 };
 
-/** Mobile representation of an income row. */
+/** Income row on phones and tablets. */
 export function IncomeListCard({
   income,
   now,

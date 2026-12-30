@@ -18,6 +18,7 @@ type ExpenseMonthListProps = {
   rows: ExpenseMonthRow[];
   month: MonthFilter;
   currentMonth: MonthKey;
+  now: Date;
   pending: boolean;
   onPay: (expense: RecurringExpense) => void;
   onOpen: (expense: RecurringExpense) => void;
@@ -34,11 +35,13 @@ const GROUP_TITLES: Record<ExpenseMonthGroup, string> = {
 
 function ExpenseLine({
   row,
+  now,
   pending,
   onPay,
   onOpen,
 }: {
   row: ExpenseMonthRow;
+  now: Date;
   pending: boolean;
   onPay: () => void;
   onOpen: () => void;
@@ -68,7 +71,7 @@ function ExpenseLine({
           <span className='sr-only'>, {formatCurrency(row.amount)}</span>
         </span>
       </button>
-      <ExpensePayButton row={row} pending={pending} onPay={onPay} />
+      <ExpensePayButton row={row} now={now} pending={pending} onPay={onPay} />
       <span
         aria-hidden
         className='shrink-0 text-right text-sm font-semibold tabular-nums'
@@ -79,11 +82,12 @@ function ExpenseLine({
   );
 }
 
-/** Phone list of the month: what needs the owner first, one line each. */
+/** List of the month on phones and tablets: what needs the owner first, one line each. */
 export function ExpenseMonthList({
   rows,
   month,
   currentMonth,
+  now,
   pending,
   onPay,
   onOpen,
@@ -91,7 +95,7 @@ export function ExpenseMonthList({
   const id = useId();
   const nextMonth = /^\d/.test(month) && month > currentMonth;
   return (
-    <div className='space-y-5 md:hidden'>
+    <div className='space-y-5 lg:hidden'>
       {groupExpenseRows(rows).map(({ group, rows: groupRows }) => (
         <section key={group} aria-labelledby={`${id}-${group}`}>
           <h2
@@ -105,6 +109,7 @@ export function ExpenseMonthList({
               <ExpenseLine
                 key={row.expense.id}
                 row={row}
+                now={now}
                 pending={pending}
                 onPay={() => onPay(row.expense)}
                 onOpen={() => onOpen(row.expense)}

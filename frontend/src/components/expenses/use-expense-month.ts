@@ -24,6 +24,8 @@ const FILTER_KEYS = ['mes', 'busca', 'categoria'] as const;
 export function useExpenseMonth(today: DayKey) {
   const query = useExpenses();
   const expenses = query.data ?? NO_EXPENSES;
+  // An empty list means nothing before the first answer.
+  const loaded = query.data !== undefined;
   const cards = useCardList();
   const tagsQuery = useCustomTags('expense');
   const customTags = tagsQuery.data ?? NO_TAGS;
@@ -41,7 +43,7 @@ export function useExpenseMonth(today: DayKey) {
     filters.mes,
     [ALL_MONTHS, ...months],
     currentMonth,
-    query.data !== undefined || !plausibleMonth,
+    loaded || !plausibleMonth,
   );
   const category = resolveFilterValue(
     filters.categoria,
@@ -67,18 +69,20 @@ export function useExpenseMonth(today: DayKey) {
     [rows, search, category],
   );
   const filteredTotal = useMemo(() => {
-    if (!filtering) return null;
+    if (!filtering || !loaded) return null;
     const cents = filtered.reduce(
       (sum, row) =>
         sum + toCents(expenseCashInMonth(row.expense, month, today, cards)),
       0,
     );
     return fromCents(cents);
-  }, [filtering, filtered, month, today, cards]);
+  }, [filtering, loaded, filtered, month, today, cards]);
 
   return {
-    isLoading: query.isLoading,
+    loaded,
     isError: query.isError,
+    isFetching: query.isFetching,
+    refetch: query.refetch,
     hasExpenses: expenses.length > 0,
     cards,
     customTags,

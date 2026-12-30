@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/sheet';
 import { invoiceDays } from '@/lib/calendar-events';
 import { type ExpenseMonthRow, weekdayPlural } from '@/lib/expense-month';
+import { payLabel } from '@/lib/expense-pay-state';
 import { formatExpensePaymentLabel } from '@/lib/expense-splits';
 import { formatCurrency } from '@/lib/format';
 import { installmentProgress } from '@/lib/installments';
@@ -211,7 +212,7 @@ export function ExpenseDetailSheet({
                   disabled={pending}
                   onClick={() => onPay(expense)}
                 >
-                  {expense.isInvoice ? 'Pagar fatura' : 'Pagar'}
+                  {payLabel(expense, now)}
                 </Button>
               ) : null}
               {expense.isInvoice ? null : (

@@ -1,10 +1,10 @@
 import { StatusNote } from '@/components/shared/schedule-form/status-note';
 import { Button } from '@/components/ui/button';
 import type { CalendarEvent, CalendarEventAction } from '@/lib/calendar-events';
-import { expensePayState } from '@/lib/expense-pay-state';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
+import { actionLabel } from './action-label';
 import { EventMark } from './event-mark';
 
 type EventRowProps = {
@@ -13,12 +13,6 @@ type EventRowProps = {
   pending: boolean;
   onAction: (action: CalendarEventAction) => void;
 };
-
-function actionLabel(action: CalendarEventAction, now: Date) {
-  return action.kind === 'receive'
-    ? 'Já recebi'
-    : expensePayState(action.expense, now, false).label;
-}
 
 /** One entry or payment, with the button that settles it when there is one. */
 export function EventRow({ event, now, pending, onAction }: EventRowProps) {

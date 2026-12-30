@@ -31,6 +31,7 @@ export function ExpenseRowActions({
           size='sm'
           className='rounded-lg'
           disabled={payState.disabled}
+          aria-label={`${payState.label}: ${expense.name}`}
           onClick={onPay}
         >
           {payState.label}

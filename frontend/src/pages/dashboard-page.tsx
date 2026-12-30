@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { BalanceHero } from '@/components/dashboard/balance-hero';
 import { CardCommitmentChart } from '@/components/dashboard/card-commitment-chart';
@@ -50,6 +50,8 @@ function DashboardContent() {
   const assetCashQuery = useAssetCashTransactions();
   const cardsQuery = useCards();
   const actions = useExpenseActions(now);
+  const billsTitle = useRef<HTMLHeadingElement>(null);
+  const paid = useRef(false);
 
   const { transactions } = assetCashQuery;
   const records = historyQuery.data;
@@ -85,14 +87,20 @@ function DashboardContent() {
   ) {
     return (
       <DashboardNotice
-        onRetry={() =>
-          void Promise.all([
-            piggyCashQuery.refetch(),
-            piggyTotalQuery.refetch(),
-            assetCashQuery.refetch(),
-            historyQuery.refetch(),
-          ])
-        }
+        retrying={[historyQuery, piggyTotalQuery, piggyCashQuery].some(
+          (query) => query.isError && query.isFetching,
+        )}
+        onRetry={() => {
+          for (const query of [
+            historyQuery,
+            piggyTotalQuery,
+            piggyCashQuery,
+            assetCashQuery,
+            cardsQuery,
+          ]) {
+            if (query.isError) void query.refetch();
+          }
+        }}
       >
         Saldo indisponível: não foi possível consultar todas as movimentações
         financeiras.
@@ -136,9 +144,11 @@ function DashboardContent() {
             </div>
           </DashboardPanel>
           <UpcomingBills
+            titleRef={billsTitle}
             runway={runway}
             cards={cards}
             today={today}
+            now={now}
             pending={actions.pending}
             onAction={(action) => {
               if (action.kind === 'pay') actions.askPay(action.expense);
@@ -192,7 +202,13 @@ function DashboardContent() {
         </DashboardPanel>
         {cardsQuery.isError ? null : (
           <DashboardPanel title='Comprometimento do cartão'>
-            <CardCommitmentChart />
+            {cards ? (
+              <CardCommitmentChart />
+            ) : (
+              <p role='status' className='text-sm'>
+                Buscando os cartões…
+              </p>
+            )}
           </DashboardPanel>
         )}
       </div>
@@ -201,8 +217,21 @@ function DashboardContent() {
         expense={actions.confirmPay}
         now={now}
         pending={actions.pending}
-        onCancel={() => actions.askPay(null)}
-        onConfirm={actions.runPay}
+        onCancel={() => {
+          paid.current = false;
+          actions.askPay(null);
+        }}
+        onConfirm={() => {
+          paid.current = true;
+          return actions.runPay();
+        }}
+        onCloseAutoFocus={(event) => {
+          // The paid bill leaves the list, and its button goes with it.
+          if (!paid.current) return;
+          paid.current = false;
+          event.preventDefault();
+          billsTitle.current?.focus({ preventScroll: true });
+        }}
       />
     </div>
   );

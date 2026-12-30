@@ -32,6 +32,12 @@ export function useCalendarMonth(month: MonthKey, today: DayKey) {
   const isError = assets.isError || queries.some((query) => query.isError);
   const isPending =
     assets.isPending || queries.some((query) => query.isPending);
+  // What already left or entered the balance does not depend on the cards.
+  const cashReady =
+    history.isSuccess &&
+    piggyMovements.isSuccess &&
+    !assets.isPending &&
+    !assets.isError;
   const isFetching = queries.some((query) => query.isFetching);
 
   const data = useMemo(() => {
@@ -86,6 +92,7 @@ export function useCalendarMonth(month: MonthKey, today: DayKey) {
     data,
     isError,
     isPending,
+    cashReady,
     isFetching,
     refetch: () =>
       Promise.all([

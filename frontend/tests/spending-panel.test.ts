@@ -210,6 +210,31 @@ test('a tag and a built-in category with the same name stay apart', () => {
   ]);
 });
 
+test('no two categories share a color, and the biggest keeps its own', () => {
+  const tag = (id: string, amount: number) =>
+    expense({
+      id,
+      amount,
+      customTag: { id, name: id, color: '#60a5fa' },
+    });
+  const { categories } = spendingByCategory({
+    expenses: [
+      tag('home', 500),
+      tag('food', 400),
+      expense({ id: 'tv', amount: 40, category: 'assinatura' }),
+      expense({ id: 'tv2', amount: 30, category: 'parcela' }),
+    ],
+    piggyMovements: [],
+    assetTransactions: [],
+    now: NOW,
+  });
+  const colors = categories.map((category) => category.color.toUpperCase());
+  assert.equal(colors[0], '#60A5FA');
+  // Unique already, so it does not lose its color to a repeated one.
+  assert.equal(colors[3], '#FFB800');
+  assert.equal(new Set(colors).size, 4);
+});
+
 test('an empty month has no categories and a zero total', () => {
   assert.deepEqual(
     spendingByCategory({

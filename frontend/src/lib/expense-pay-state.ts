@@ -14,6 +14,16 @@ export type ExpensePayState = { label: string; disabled: boolean };
 export type StatusTone = 'good' | 'warn' | 'muted';
 export type StatusNote = { tone: StatusTone; text: string };
 
+/**
+ * The app has two names for the payment button: "Já paguei" once the bill is
+ * due, closed (invoice) or already in the balance, "Pagar agora" before that.
+ */
+export function payLabel(expense: RecurringExpense, now: Date) {
+  return expense.isInvoice || isExpenseAutoDebitedThisMonth(expense, now)
+    ? 'Já paguei'
+    : 'Pagar agora';
+}
+
 /** Label and enabled state of the row's payment button. */
 export function expensePayState(
   expense: RecurringExpense,
@@ -23,7 +33,7 @@ export function expensePayState(
   if (expense.isInvoice) {
     return isExpenseInvoicePaidThisMonth(expense, now)
       ? { label: 'Pago', disabled: true }
-      : { label: 'Confirmar pagamento', disabled: pending };
+      : { label: payLabel(expense, now), disabled: pending };
   }
   if (expense.frequency === 'unica') return { label: 'Pago', disabled: true };
 
@@ -39,12 +49,12 @@ export function expensePayState(
   }
   if (isExpenseAutoDebitedThisMonth(expense, now)) {
     return {
-      label: 'Confirmar pagamento',
+      label: payLabel(expense, now),
       disabled: pending || !canConfirmExpensePayment(expense, now),
     };
   }
   if (canPayExpenseEarly(expense, now)) {
-    return { label: 'Pagar agora', disabled: pending };
+    return { label: payLabel(expense, now), disabled: pending };
   }
   return { label: 'Aguardando', disabled: true };
 }

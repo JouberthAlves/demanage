@@ -164,7 +164,7 @@ function PiggyForm({
           <span className='font-medium text-foreground'>
             {formatCurrency(previewMonthly)}
           </span>{' '}
-          · {previewMonths} mês{previewMonths === 1 ? '' : 'es'}
+          · {previewMonths} {previewMonths === 1 ? 'mês' : 'meses'}
         </p>
       ) : null}
 

@@ -100,8 +100,8 @@ export function CreditCardTile({
           style={{ backgroundColor: `${tone.fill}22` }}
         />
 
-        <div className='relative flex items-start justify-between gap-3'>
-          <div className='flex min-w-0 items-center gap-3'>
+        <div className='relative flex flex-wrap items-start justify-between gap-3'>
+          <div className='flex min-w-0 flex-1 basis-28 items-center gap-3'>
             <div
               className={cn(
                 'flex size-10 shrink-0 items-center justify-center rounded-xl',
@@ -122,7 +122,7 @@ export function CreditCardTile({
             </div>
           </div>
 
-          <div className='flex shrink-0 gap-1 opacity-80 max-md:-mt-1 max-md:-mr-3 max-md:gap-0 transition-opacity group-hover:opacity-100'>
+          <div className='ml-auto flex shrink-0 gap-1 opacity-80 max-md:-mt-1 max-md:-mr-3 max-md:gap-0 transition-opacity group-hover:opacity-100'>
             <Button
               variant='ghost'
               size='icon-sm'

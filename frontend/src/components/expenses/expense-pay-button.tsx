@@ -1,23 +1,20 @@
 import type { ExpenseMonthRow } from '@/lib/expense-month';
-
-/** "Paguei" once it is due, "Pagar" while it is still ahead. */
-function payLabel(row: ExpenseMonthRow) {
-  if (row.expense.isInvoice) return 'Pagar fatura';
-  return row.group === 'attention' ? 'Paguei' : 'Pagar';
-}
+import { payLabel } from '@/lib/expense-pay-state';
 
 /** Short pay button of a phone line: looks small, but takes a 44 px touch. */
 export function ExpensePayButton({
   row,
+  now,
   pending,
   onPay,
 }: {
   row: ExpenseMonthRow;
+  now: Date;
   pending: boolean;
   onPay: () => void;
 }) {
   if (!row.payable) return null;
-  const label = payLabel(row);
+  const label = payLabel(row.expense, now);
   return (
     <button
       type='button'

@@ -1,8 +1,10 @@
+import type { Ref } from 'react';
 import { Link } from 'react-router';
 
 import { Button } from '@/components/ui/button';
 import type { CalendarEvent, CalendarEventAction } from '@/lib/calendar-events';
 import { type DayKey, parseDayKey } from '@/lib/dates';
+import { payLabel } from '@/lib/expense-pay-state';
 import { formatCurrency } from '@/lib/format';
 import type { Runway } from '@/lib/runway';
 import type { Card } from '@/types/finance';
@@ -16,9 +18,12 @@ const LINK_CLASS =
   'inline-flex items-center text-sm font-medium underline-offset-4 transition-colors duration-150 hover:underline focus-visible:underline max-md:min-h-11 motion-reduce:transition-none';
 
 type UpcomingBillsProps = {
+  /** Takes the focus when the bill that had it leaves the list. */
+  titleRef?: Ref<HTMLHeadingElement>;
   runway: Runway;
   cards: Card[];
   today: DayKey;
+  now: Date;
   pending: boolean;
   onAction: (action: CalendarEventAction) => void;
 };
@@ -46,17 +51,15 @@ function billDetail(event: CalendarEvent, today: DayKey) {
 function BillRow({
   event,
   today,
+  now,
   pending,
   onAction,
 }: {
   event: CalendarEvent;
-} & Pick<UpcomingBillsProps, 'today' | 'pending' | 'onAction'>) {
+} & Pick<UpcomingBillsProps, 'today' | 'now' | 'pending' | 'onAction'>) {
   const { action } = event;
   const late = event.day < today;
-  const label =
-    action?.kind === 'pay' && action.expense.isInvoice
-      ? 'Já paguei'
-      : 'Pagar agora';
+  const label = action?.kind === 'pay' ? payLabel(action.expense, now) : null;
   return (
     <li className='grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 py-2.5 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto] sm:gap-x-3'>
       <span className='text-lg font-semibold tabular-nums'>
@@ -79,7 +82,7 @@ function BillRow({
         <p className='font-semibold tabular-nums'>
           {formatCurrency(event.cash)}
         </p>
-        {action ? (
+        {action && label ? (
           <Button
             variant='secondary'
             size='sm'
@@ -98,9 +101,11 @@ function BillRow({
 
 /** The next things to pay until the salary, late ones first. */
 export function UpcomingBills({
+  titleRef,
   runway,
   cards,
   today,
+  now,
   pending,
   onAction,
 }: UpcomingBillsProps) {
@@ -111,7 +116,11 @@ export function UpcomingBills({
   ).length;
 
   return (
-    <DashboardPanel title='Próximas contas' className='flex flex-col'>
+    <DashboardPanel
+      title='Próximas contas'
+      titleRef={titleRef}
+      className='flex flex-col'
+    >
       {bills.length > 0 ? (
         <ul className='mt-1 divide-y divide-border'>
           {bills.slice(0, VISIBLE_BILLS).map((event) => (
@@ -119,6 +128,7 @@ export function UpcomingBills({
               key={event.id}
               event={event}
               today={today}
+              now={now}
               pending={pending}
               onAction={onAction}
             />

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { PageHeader } from '@/components/layout/page-header';
 import { CardsSection } from '@/components/profile/cards-section';
 import { DeleteAccountSection } from '@/components/profile/delete-account-section';
@@ -9,8 +11,15 @@ import { useAuthStore } from '@/stores/auth-store';
 
 export function ProfilePage() {
   const user = useAuthStore((state) => state.user);
-  const { cards, totalLimit, totalCommitted, isLoading, isError } =
-    useCardsOverview();
+  const overview = useCardsOverview();
+  const { cards, totalLimit, totalCommitted } = overview;
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
+  // Any "Tentar novamente" of the page brings back everything that failed.
+  function retry() {
+    if (overview.isError) void overview.refetch();
+    setLoadAttempt((attempt) => attempt + 1);
+  }
 
   // Remount the info form whenever the saved profile changes, so its fields
   // restart from the stored values.
@@ -32,7 +41,7 @@ export function ProfilePage() {
 
       <ProfileSummary
         user={user}
-        cardCount={cards.length}
+        cardCount={overview.loaded ? cards.length : null}
         totalLimit={totalLimit}
         totalCommitted={totalCommitted}
       />
@@ -41,12 +50,18 @@ export function ProfilePage() {
         <ProfileInfoForm key={profileKey} user={user} />
         <CardsSection
           cards={cards}
-          isLoading={isLoading}
-          isError={isError}
+          loaded={overview.loaded}
+          isError={overview.isError}
+          retrying={overview.isFetching}
+          onRetry={retry}
         />
       </div>
 
-      <RecoverySection hasRecoveryCode={Boolean(user?.hasRecoveryCode)} />
+      <RecoverySection
+        hasRecoveryCode={Boolean(user?.hasRecoveryCode)}
+        loadAttempt={loadAttempt}
+        onRetry={retry}
+      />
 
       <DeleteAccountSection />
     </div>

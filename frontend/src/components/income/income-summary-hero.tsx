@@ -4,7 +4,8 @@ export function IncomeSummaryHero({
   total,
   filteredTotal,
 }: {
-  total: number;
+  /** null while it is loading. */
+  total: number | null;
   /** null when no search or type is active. */
   filteredTotal: number | null;
 }) {

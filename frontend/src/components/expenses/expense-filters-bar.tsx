@@ -76,13 +76,17 @@ export function ExpenseFiltersBar({
 
   return (
     <div className='mb-4 flex flex-col gap-2 md:flex-row md:gap-3'>
-      <div className='flex min-w-0 gap-1.5 min-[360px]:gap-2 md:gap-3'>
+      <div className='flex min-w-0 flex-wrap gap-1.5 min-[360px]:gap-2 md:flex-nowrap md:gap-3'>
         <ListSelect
           value={month}
           onChange={onMonthChange}
           label='Mês'
           text={monthText(month, currentMonth)}
-          className={cn('w-auto min-w-0 md:w-48', CHIP_NARROW, CHIP_ON)}
+          className={cn(
+            'w-auto max-w-full md:w-40 lg:w-48',
+            CHIP_NARROW,
+            CHIP_ON,
+          )}
           options={[
             { value: ALL_MONTHS, label: 'Todos os meses' },
             ...months.map((value) => ({
@@ -107,7 +111,7 @@ export function ExpenseFiltersBar({
           label='Filtrar por categoria'
           text={category === 'all' ? 'Categoria' : undefined}
           className={cn(
-            'w-auto min-w-0 max-md:bg-secondary md:w-48',
+            'w-auto min-w-0 max-md:bg-secondary md:w-40 lg:w-48',
             CHIP_NARROW,
             category !== 'all' && CHIP_ON,
           )}

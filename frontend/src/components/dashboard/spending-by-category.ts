@@ -2,6 +2,7 @@ import {
   EXPENSE_CATEGORY_COLORS,
   EXPENSE_CATEGORY_LABELS,
   expenseTypeLabel,
+  TAG_COLOR_OPTIONS,
 } from '@/data/labels';
 import { currentMonthKey, type DayKey, dayKeyOf } from '@/lib/dates';
 import { fromCents, toCents } from '@/lib/money';
@@ -30,6 +31,23 @@ const ASSET_NAMES = { BTC: 'Bitcoin', USD: 'dólar' } as const;
 function shortDay(value: string) {
   const day: DayKey | null = value.length === 10 ? value : dayKeyOf(value);
   return day ? day.slice(5).split('-').reverse().join('/') : '';
+}
+
+/**
+ * The bar is tied to the list by color alone, so a color belongs to one
+ * category: the biggest keeps it and the next one takes a free color.
+ */
+function separateColors(categories: SpendingCategory[]) {
+  const used = new Set<string>();
+  const taken = new Set(categories.map((item) => item.color.toUpperCase()));
+  for (const category of categories) {
+    if (used.has(category.color.toUpperCase())) {
+      category.color =
+        TAG_COLOR_OPTIONS.find((color) => !taken.has(color)) ?? category.color;
+      taken.add(category.color);
+    }
+    used.add(category.color.toUpperCase());
+  }
 }
 
 /**
@@ -108,5 +126,6 @@ export function spendingByCategory({
   for (const category of categories) {
     category.items.sort((a, b) => b.value - a.value);
   }
+  separateColors(categories);
   return { categories, total: fromCents(total) };
 }

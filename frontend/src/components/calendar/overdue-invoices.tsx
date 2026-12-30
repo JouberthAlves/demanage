@@ -2,10 +2,12 @@ import { Button } from '@/components/ui/button';
 import type { CalendarEvent, CalendarEventAction } from '@/lib/calendar-events';
 import { formatCurrency } from '@/lib/format';
 
+import { actionLabel } from './action-label';
 import { EventMark } from './event-mark';
 
 type OverdueInvoicesProps = {
   events: CalendarEvent[];
+  now: Date;
   pending: boolean;
   onAction: (action: CalendarEventAction) => void;
 };
@@ -16,6 +18,7 @@ type OverdueInvoicesProps = {
  */
 export function OverdueInvoices({
   events,
+  now,
   pending,
   onAction,
 }: OverdueInvoicesProps) {
@@ -52,10 +55,10 @@ export function OverdueInvoices({
                 size='sm'
                 className='rounded-lg max-md:h-11 max-sm:ml-auto'
                 disabled={pending}
-                aria-label={`Confirmar pagamento: ${event.name}`}
+                aria-label={`${actionLabel(action, now)}: ${event.name}`}
                 onClick={() => onAction(action)}
               >
-                Confirmar pagamento
+                {actionLabel(action, now)}
               </Button>
             ) : null}
           </li>

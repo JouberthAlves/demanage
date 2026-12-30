@@ -8,6 +8,7 @@ import { SectionPanel } from '@/components/layout/section-panel';
 import { PiggyFormDialog } from '@/components/piggy/piggy-form-dialog';
 import { PiggyMoneyDialog } from '@/components/piggy/piggy-money-dialog';
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
+import { ListNotice } from '@/components/shared/schedule-form/list-parts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -77,9 +78,10 @@ export function PiggyPage() {
   const [deleting, setDeleting] = useState<PiggyBank | null>(null);
   const [historyBankId, setHistoryBankId] = useState<string | null>(null);
   const {
-    data: history = [],
+    data: history,
     isPending: historyLoading,
     isError: historyError,
+    isFetching: historyFetching,
     refetch: refetchHistory,
   } = usePiggyTransactions(historyBankId);
 
@@ -87,6 +89,12 @@ export function PiggyPage() {
     () => banks.reduce((sum, bank) => sum + bank.balance, 0),
     [banks],
   );
+
+  // Any "Tentar novamente" of the page brings back everything that failed.
+  function retry() {
+    if (isError) void refetchBanks();
+    if (historyError) void refetchHistory();
+  }
 
   function openCreate() {
     setEditing(null);
@@ -165,7 +173,7 @@ export function PiggyPage() {
           <p className='text-sm text-destructive'>
             A atualização falhou. Exibindo os últimos dados carregados; os saldos podem estar desatualizados.
           </p>
-          <Button size='sm' variant='outline' disabled={isFetching} onClick={() => void refetchBanks()}>
+          <Button size='sm' variant='outline' className='max-md:h-11' disabled={isFetching} onClick={retry}>
             <RefreshCw data-icon='inline-start' />
             Tentar novamente
           </Button>
@@ -184,7 +192,7 @@ export function PiggyPage() {
             <p className='max-w-md text-sm text-muted-foreground'>
               {loadErrorMessage(error)}
             </p>
-            <Button variant='outline' disabled={isFetching} onClick={() => void refetchBanks()}>
+            <Button variant='outline' className='max-md:h-11' disabled={isFetching} onClick={retry}>
               <RefreshCw data-icon='inline-start' />
               Tentar novamente
             </Button>
@@ -204,7 +212,7 @@ export function PiggyPage() {
           </div>
         </SectionPanel>
       ) : (
-        <div className='grid gap-4 lg:grid-cols-2'>
+        <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
           {banks.map((bank) => {
             const hasGoal = piggyHasGoal(bank.goalAmount);
             const goalDone =
@@ -214,7 +222,7 @@ export function PiggyPage() {
                 <div className='space-y-4'>
                   <div className='flex items-start justify-between gap-3'>
                     <div className='min-w-0'>
-                      <h3 className='truncate text-base font-medium'>{bank.name}</h3>
+                      <h3 className='text-base font-medium [overflow-wrap:anywhere]'>{bank.name}</h3>
                       <div className='mt-2 flex flex-wrap gap-2'>
                         {bank.isEmergency ? (
                           <Badge variant='outline' className='border-rose-500/40 text-rose-300'>
@@ -300,15 +308,21 @@ export function PiggyPage() {
                   {historyBankId === bank.id ? (
                     <div className='rounded-xl border border-border bg-black/20 p-3'>
                       <p className='mb-2 text-sm font-medium'>Histórico</p>
+                      {historyError && history ? (
+                        <ListNotice
+                          message='Não foi possível atualizar. O histórico pode estar desatualizado.'
+                          retrying={historyFetching}
+                          onRetry={retry}
+                        />
+                      ) : null}
                       {historyLoading ? (
                         <Spinner className='size-4' />
-                      ) : historyError ? (
-                        <div role='alert' className='flex items-center gap-3 text-sm text-destructive'>
-                          <span>Não foi possível carregar o histórico.</span>
-                          <Button size='sm' variant='outline' onClick={() => void refetchHistory()}>
-                            Tentar novamente
-                          </Button>
-                        </div>
+                      ) : !history ? (
+                        <ListNotice
+                          message='Não foi possível carregar o histórico.'
+                          retrying={historyFetching}
+                          onRetry={retry}
+                        />
                       ) : history.length === 0 ? (
                         <p className='text-sm text-muted-foreground'>Sem movimentações.</p>
                       ) : (
