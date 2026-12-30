@@ -9,6 +9,8 @@ export type ApiCard = {
   limit: string | number | null;
   closingDay: number | null;
   pendingClosingDay?: number | null;
+  /** Absent on older backends. */
+  dueDay?: number | null;
   expiresAt: string | null;
   lastInvoicedOn: string | null;
   lastBillingProcessedAt?: string | null;
@@ -25,6 +27,7 @@ export type CardPayload = {
   name: string;
   limit?: number | null;
   closingDay?: number | null;
+  dueDay?: number | null;
   expiresAt?: string | null;
 };
 
@@ -52,6 +55,7 @@ export function mapCardToLocal(card: ApiCard): Card {
     },
     closingDay: card.closingDay ?? undefined,
     pendingClosingDay: card.pendingClosingDay ?? null,
+    dueDay: card.dueDay ?? undefined,
     expiresAt,
     lastInvoicedOn: card.lastInvoicedOn ?? undefined,
     lastBillingProcessedAt: card.lastBillingProcessedAt,
