@@ -29,6 +29,12 @@ function formatInstallments({ amountCents, endsOn, installments }: QuickEntry) {
   return `${installments}${each}${last}`;
 }
 
+/** Everything the installments add up to, so a misread value stands out. */
+function formatTotal({ amountCents, installments }: QuickEntry) {
+  if (amountCents == null || !installments) return null;
+  return formatCurrency(fromCents(amountCents * installments));
+}
+
 function formatFrequency({ frequency, dayOfMonth }: QuickEntry) {
   if (frequency === 'unica') return 'Uma vez';
   if (frequency === 'semanal') return 'Toda semana';
@@ -60,16 +66,22 @@ export type QuickEntryRow = {
 export function quickEntryRows(entry: QuickEntry, now: Date): QuickEntryRow[] {
   const issueOf = (field: QuickEntryIssue['field']) =>
     entry.issues.find((issue) => issue.field === field);
+  const total = formatTotal(entry);
   const rows: QuickEntryRow[] = [
     {
       label: 'Quando',
       value: entry.date ? formatWhen(entry.date, now) : null,
       issue: issueOf('date'),
     },
-    { label: 'Repete', value: formatFrequency(entry) },
+    {
+      label: 'Repete',
+      value: issueOf('frequency') ? null : formatFrequency(entry),
+      issue: issueOf('frequency'),
+    },
     ...(entry.installments
       ? [{ label: 'Parcelas', value: formatInstallments(entry) }]
       : []),
+    ...(total ? [{ label: 'Total', value: total }] : []),
   ];
   if (entry.kind === 'income') {
     return [...rows, { label: 'Tipo', value: formatType(entry) }];
@@ -85,15 +97,26 @@ export function quickEntryRows(entry: QuickEntry, now: Date): QuickEntryRow[] {
   ];
 }
 
-export function quickEntryAmount({ amountCents, kind }: QuickEntry) {
+/** Refused for not saying whether the money came in or went out. */
+export function kindIssueOf({ issues }: QuickEntry) {
+  return issues.find(({ field }) => field === 'kind') ?? null;
+}
+
+export function quickEntryAmount(entry: QuickEntry) {
+  const { amountCents, kind } = entry;
   if (amountCents == null) return null;
+  if (kindIssueOf(entry)) return formatCurrency(fromCents(amountCents));
   const sign = kind === 'income' ? '+' : '−';
   return `${sign} ${formatCurrency(fromCents(amountCents))}`;
 }
 
 /** The whole result as one sentence, for screen readers. */
 export function quickEntrySummary(entry: QuickEntry, now: Date) {
-  const kind = entry.kind === 'income' ? 'Entrada' : 'Despesa';
+  const kind = kindIssueOf(entry)
+    ? null
+    : entry.kind === 'income'
+      ? 'Entrada'
+      : 'Despesa';
   const amount =
     entry.amountCents == null
       ? null

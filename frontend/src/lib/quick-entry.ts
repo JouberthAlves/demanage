@@ -1,15 +1,20 @@
 import { addMonths, type DayKey, todayKey } from '@/lib/dates';
+import { readInstallments, readTotalOrEach } from '@/lib/quick-entry-amount';
 import {
+  ALREADY_STARTED,
+  looseMonthAtEnd,
   readDate,
   readFrequency,
   resolveOneOffDate,
   resolveStart,
 } from '@/lib/quick-entry-date';
+import { readDirection } from '@/lib/quick-entry-kind';
 import {
   consume,
   foldName,
   leadInStart,
   matches,
+  phraseAt,
   type Token,
   tokenize,
   wordAt,
@@ -31,11 +36,9 @@ import type {
 
 export const QUICK_ENTRY_MAX_LENGTH = 160;
 const NAME_MAX_LENGTH = 100;
-/** Decimal(12,2), the largest amount the API stores. */
-const MAX_CENTS = 999_999_999_999;
 
 export type QuickEntryIssue = {
-  field: 'amount' | 'name' | 'date' | 'payment';
+  field: 'kind' | 'amount' | 'name' | 'date' | 'frequency' | 'payment';
   /** Not written yet, as opposed to written and refused. */
   missing: boolean;
   message: string;
@@ -72,20 +75,6 @@ export type QuickEntryContext = {
   incomes: Income[];
 };
 
-// ------------------------------------------------------------------- kind
-
-const INCOME_VERBS = wordSet('recebi recebo ganhei entrou caiu');
-const EXPENSE_VERBS = wordSet('gastei paguei comprei parcelei dividi');
-
-function readKind(tokens: Token[]): QuickEntry['kind'] {
-  const verb = tokens.find(
-    ({ norm }) => INCOME_VERBS.has(norm) || EXPENSE_VERBS.has(norm),
-  );
-  if (!verb) return 'expense';
-  verb.used = true;
-  return INCOME_VERBS.has(verb.norm) ? 'income' : 'expense';
-}
-
 // ---------------------------------------------------------------- payment
 
 const CARD_LEAD_INS = wordSet(
@@ -102,7 +91,11 @@ const CARD_FILLERS = wordSet('cartao banco credito de do da');
 const BANK_WORDS = wordSet(
   'nubank inter itau bradesco santander c6 picpay neon xp btg sicoob sicredi banrisul digio',
 );
-const PIX_LEAD_INS = wordSet('no na via por pelo com em o de');
+/** Brands written like a bank when the card is not registered. */
+const CARD_BRANDS = wordSet('visa mastercard elo amex hipercard');
+const PIX_LEAD_INS = wordSet('no na via por pelo com em o de um');
+/** "paguei o boleto 200" is what was paid, "no boleto" is how. */
+const SLIP_LEAD_INS = wordSet('no via por pelo em com');
 const DEBIT_LEAD_INS = wordSet('no na via por pelo com em o de cartao');
 
 type CardMatch = {
@@ -135,6 +128,11 @@ function cardMatchAt(
   if (!cued && (leadIn.length > 0 || !/[a-z]/.test(words.join('')))) {
     return null;
   }
+  // "fatura nubank" is the bill, not a purchase on it; "presente pro Inter"
+  // and "Inter x Grêmio" are no payment either.
+  const about = /^(fatura|boleto|pro|pra|para|ao|contra)$/;
+  if (!cued && about.test(wordAt(tokens, start - 1))) return null;
+  if (!cued && isMatch(tokens, start, index + words.length)) return null;
   // "nubank débito", "nubank no crédito"
   let end = index + words.length;
   const mode = wordAt(tokens, end) === 'no' ? end + 1 : end;
@@ -148,6 +146,15 @@ function cardMatchAt(
     debit: leadIn.includes('debito') || written === 'debito',
     length: words.length,
   };
+}
+
+/** "Inter x Grêmio", but not "em 3 x nubank". */
+function isMatch(tokens: Token[], start: number, end: number) {
+  return (
+    (wordAt(tokens, end) === 'x' && /^[a-z]/.test(wordAt(tokens, end + 1))) ||
+    (wordAt(tokens, start - 1) === 'x' &&
+      /^[a-z]/.test(wordAt(tokens, start - 2)))
+  );
 }
 
 function findCard(tokens: Token[], cards: Card[]): CardMatch | null {
@@ -184,239 +191,109 @@ function findCard(tokens: Token[], cards: Card[]): CardMatch | null {
   return null;
 }
 
+/** "mercado 50 débito", "mercado crédito 50": a payment without "no". */
+function standsAlone(tokens: Token[], index: number) {
+  const next = wordAt(tokens, index + 1);
+  const before = tokens
+    .slice(0, index)
+    .filter(({ norm, used }) => !used && !/^(r\$)?[\d.,]+$/.test(norm));
+  const thing = before[before.length - 1]?.norm ?? '';
+  return (
+    (next === '' || /^(r\$|[\d.,]*\d)/.test(next)) &&
+    thing !== '' &&
+    !/^(o|a|d[eoa]s?|fatura|boleto|conta|anuidade|vale|limite|parcela|presente)$/.test(
+      thing,
+    )
+  );
+}
+
+function isBank(word: string) {
+  return BANK_WORDS.has(word) || CARD_BRANDS.has(word);
+}
+
 /** "pix", "no débito", "em dinheiro": anything that is not a credit card. */
 function readCashPayment(tokens: Token[]): 'pix' | 'unspecified' | null {
   for (const [index, { norm, used }] of tokens.entries()) {
-    if (used || !/^(pix|debito|dinheiro)$/.test(norm)) continue;
+    const inFull = phraseAt(tokens, index, 2) === 'a vista';
+    if (inFull) {
+      // Says there are no installments; the way it was paid may follow.
+      consume(tokens, index, 2);
+      continue;
+    }
+    if (
+      used ||
+      !/^(pix|debito|dinheiro|especie|boleto|transferencia|ted)$/.test(norm)
+    ) {
+      continue;
+    }
     const start = leadInStart(
       tokens,
       index,
-      norm === 'debito' ? DEBIT_LEAD_INS : PIX_LEAD_INS,
+      norm === 'debito'
+        ? DEBIT_LEAD_INS
+        : /^(pix|dinheiro|especie)$/.test(norm)
+          ? PIX_LEAD_INS
+          : SLIP_LEAD_INS,
     );
-    if (norm !== 'pix' && start === index) continue;
-    consume(tokens, start, index - start + 1);
+    const alone =
+      /^(debito|dinheiro)$/.test(norm) && standsAlone(tokens, index);
+    if (norm !== 'pix' && start === index && !alone) continue;
+    // "no débito do Itaú"
+    const bank = leadInEnd(tokens, index + 1);
+    const end = isBank(wordAt(tokens, bank)) ? bank + 1 : index + 1;
+    consume(tokens, start, end - start);
     return norm === 'pix' ? 'pix' : 'unspecified';
   }
   return null;
 }
 
-/** "no cartão" / "no crédito" without saying which one. */
-function readUnnamedCard(tokens: Token[]) {
+/** Past "do", "da" or "no", when there is one. */
+function leadInEnd(tokens: Token[], index: number) {
+  return /^(d[oae]|n[oa])$/.test(wordAt(tokens, index)) ? index + 1 : index;
+}
+
+/**
+ * "no cartão" / "no crédito" without saying which one, or saying one that is
+ * not registered ("no Itaú", "no cartão da minha mãe").
+ */
+function readUnnamedCard(tokens: Token[]): 'any' | 'unknown' | null {
   for (const [index, { norm, used }] of tokens.entries()) {
     if (used || (norm !== 'cartao' && norm !== 'credito')) continue;
-    const start = leadInStart(tokens, index, wordSet('no pelo com o'));
-    if (start === index) continue;
+    const start = leadInStart(tokens, index, wordSet('no na pelo com o'));
+    const cued = tokens
+      .slice(start, index)
+      .some((token) => /^(no|na|pelo|com)$/.test(token.norm));
+    if (!cued && !standsAlone(tokens, index)) continue;
     let end = index + 1;
     if (matches(tokens, end, ['de', 'credito'])) end += 2;
     // "no cartão de ônibus" is what was bought, not how it was paid.
-    else if (wordAt(tokens, end) === 'de') continue;
-    consume(tokens, start, end - start);
-    return true;
-  }
-  return false;
-}
-
-// ----------------------------------------------------------------- amount
-
-const AMOUNT =
-  /^[+-]?(r\$)?(\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{1,2}))?(reais|real)?$/;
-const DOT_AMOUNT = /^[+-]?(r\$)?(\d+)()\.(\d{1,2})$/;
-const CURRENCY_WORDS = wordSet('reais real conto contos');
-const AMOUNT_LEAD_INS = wordSet('de por deu custou foi r$');
-
-type AmountMatch = {
-  index: number;
-  end: number;
-  cents: number;
-  /** "R$ 18" beats "23,50", which beats a loose "99". */
-  rank: number;
-};
-
-function isCentsWord(tokens: Token[], index: number) {
-  return /^centavos?$/.test(wordAt(tokens, index));
-}
-
-/** A name that happens to be a number: the 99 ride, the 7 Belo candy. */
-function isNumberInName(tokens: Token[], index: number) {
-  const { norm } = tokens[index]!;
-  return (
-    (index === 0 && norm === '99') ||
-    (norm === '7' && wordAt(tokens, index + 1) === 'belo')
-  );
-}
-
-/** "30 ovos", "2 pizzas": a number followed by a plural counts things. */
-function isQuantity(tokens: Token[], index: number) {
-  return /^[a-z]{2,}s$/.test(wordAt(tokens, index + 1));
-}
-
-function amountAt(tokens: Token[], index: number): AmountMatch | null {
-  const token = tokens[index];
-  if (!token || token.used) return null;
-  const dotted = DOT_AMOUNT.exec(token.norm);
-  const match = dotted ?? AMOUNT.exec(token.norm);
-  if (!match) return null;
-
-  const decimals = dotted ? dotted[4] : match[3];
-  let cents =
-    Number(match[2]!.replace(/\./g, '')) * 100 +
-    Number((decimals ?? '').padEnd(2, '0'));
-  let end = index + 1;
-  // "50 centavos"
-  if (!decimals && isCentsWord(tokens, end)) {
-    return { index, end: end + 1, cents: cents / 100, rank: 3 };
-  }
-  if (wordAt(tokens, end) === 'mil') {
-    cents *= 1000;
-    end += 1;
-    // "2 mil e 500"
-    if (
-      wordAt(tokens, end) === 'e' &&
-      /^\d{1,3}$/.test(wordAt(tokens, end + 1)) &&
-      !isCentsWord(tokens, end + 2)
+    else if (
+      wordAt(tokens, end) === 'de' &&
+      !/^(r\$|\d)/.test(wordAt(tokens, end + 1))
     ) {
-      cents += Number(wordAt(tokens, end + 1)) * 100;
-      end += 2;
+      continue;
     }
-  }
-  let marked =
-    match[1] != null ||
-    (!dotted && match[4] != null) ||
-    wordAt(tokens, index - 1) === 'r$' ||
-    CURRENCY_WORDS.has(wordAt(tokens, end));
-  if (CURRENCY_WORDS.has(wordAt(tokens, end))) end += 1;
-
-  // "45 e 90", "45 reais e 5 centavos"
-  let spoken = false;
-  if (!decimals && wordAt(tokens, end) === 'e') {
-    const written = wordAt(tokens, end + 1);
-    const named = isCentsWord(tokens, end + 2);
-    if (/^\d{2}$/.test(written) || (named && /^\d$/.test(written))) {
-      cents += Number(written);
-      end += named ? 3 : 2;
-      spoken = true;
-      marked ||= named;
-    }
-  }
-  return { index, end, cents, rank: marked ? 3 : decimals || spoken ? 2 : 1 };
-}
-
-function pickAmount(tokens: Token[]): AmountMatch | null {
-  const found = [...tokens.keys()]
-    .map((index) => amountAt(tokens, index))
-    .filter((match) => match != null);
-  const best = Math.max(0, ...found.map(({ rank }) => rank));
-  let candidates = found.filter(({ rank }) => rank === best);
-  if (best !== 1) return candidates[0] ?? null;
-
-  // "99 23" is a R$ 23 ride with 99, and "30 ovos 22" costs 22. When only
-  // names or quantities are left ("2 pizzas 80 reais" aside), the largest wins.
-  for (const isOther of [isNumberInName, isQuantity]) {
-    const money = candidates.filter(({ index }) => !isOther(tokens, index));
-    if (money.length > 0) candidates = money;
-  }
-  return candidates.reduce((top, match) =>
-    match.cents > top.cents ? match : top,
-  );
-}
-
-type ReadAmount = { cents: number | null; issue: QuickEntryIssue | null };
-
-function refuseAmount(message: string, missing = false): ReadAmount {
-  return { cents: null, issue: { field: 'amount', missing, message } };
-}
-
-function checkAmount(cents: number): ReadAmount {
-  if (cents <= 0) return refuseAmount('O valor precisa ser maior que zero');
-  if (cents > MAX_CENTS) {
-    return refuseAmount('O valor vai até R$ 9.999.999.999,99');
-  }
-  return { cents, issue: null };
-}
-
-function readAmount(tokens: Token[]): ReadAmount {
-  const match = pickAmount(tokens);
-  if (!match) {
-    const unreadable = tokens.find(
-      ({ used, norm }) => !used && /^[+-]?(r\$)?\d[\d.,]*[.,]\d+$/.test(norm),
-    );
-    // A lone "R$" is an amount still being typed, never part of the name.
-    for (const token of tokens) if (token.norm === 'r$') token.used = true;
-    if (!unreadable) return refuseAmount('Falta o valor', true);
-    unreadable.used = true;
-    return refuseAmount('Não entendi o valor. Escreva como 45,90');
-  }
-
-  const start = leadInStart(tokens, match.index, AMOUNT_LEAD_INS);
-  consume(tokens, start, match.end - start);
-  return checkAmount(match.cents);
-}
-
-// ----------------------------------------------------------- installments
-
-const INSTALLMENT_LEAD_INS = wordSet(
-  'em parcelado parcelada dividido dividida',
-);
-
-type Installments = {
-  count: number;
-  /** Value of each one; null when the sentence has the total instead. */
-  each: ReadAmount | null;
-};
-
-/** "12x de 100", "12x 99,90", "1200 em 12x", "300 em 3 vezes". */
-function readInstallments(tokens: Token[]): Installments | null {
-  for (const [index, { norm, used }] of tokens.entries()) {
-    const glued = /^(\d{1,3})x$/.exec(norm);
-    const spaced =
-      /^\d{1,3}$/.test(norm) && /^(x|vezes)$/.test(wordAt(tokens, index + 1));
-    const count = Number(glued?.[1] ?? (spaced ? norm : 0));
-    if (used || count < 1) continue;
-
-    const start = leadInStart(tokens, index, INSTALLMENT_LEAD_INS);
-    let end = index + (glued ? 1 : 2);
-    let valueAt = wordAt(tokens, end) === 'de' ? end + 1 : end;
-    if (wordAt(tokens, valueAt) === 'r$') valueAt += 1;
-    const each = amountAt(tokens, valueAt);
-    const total = each ? null : amountAt(tokens, start - 1);
-    // "2x pizza 80" is a quantity.
-    if (!each && !total && start === index) continue;
-
-    if (each) end = each.end;
-    if (/^(sem|com)$/.test(wordAt(tokens, end))) {
-      if (wordAt(tokens, end + 1) === 'juros') end += 2;
+    const owner = leadInEnd(tokens, end);
+    const named = wordAt(tokens, owner);
+    const unknown =
+      isBank(named) ||
+      (owner > end && /^[a-z]/.test(named) && wordAt(tokens, end) !== 'de');
+    if (unknown) {
+      end = owner + 1;
+      if (/^(minha|meu)$/.test(named)) end += 1;
     }
     consume(tokens, start, end - start);
-    if (!each && start === index) {
-      // "tv 100 12x": nobody can tell if 100 is the total or each one.
-      return {
-        count,
-        each: refuseAmount(`Escreva "${count}x de 100" ou "1200 em ${count}x"`),
-      };
-    }
-    if (each) {
-      // "1200 em 12x de 100": the total repeats what is already known.
-      for (const position of tokens.keys()) {
-        const other = amountAt(tokens, position);
-        if (other && Math.abs(other.cents - each.cents * count) <= count) {
-          consume(tokens, position, other.end - position);
-        }
-      }
-    }
-    return { count, each: each ? checkAmount(each.cents) : null };
+    return unknown ? 'unknown' : 'any';
+  }
+
+  for (const index of tokens.keys()) {
+    if (!isBank(wordAt(tokens, index))) continue;
+    const start = leadInStart(tokens, index, wordSet('no na pelo com'));
+    if (start === index) continue;
+    consume(tokens, start, index - start + 1);
+    return 'unknown';
   }
   return null;
-}
-
-/** Value of one installment out of whatever the sentence has. */
-function readInstallmentAmount(
-  tokens: Token[],
-  { count, each }: Installments,
-): ReadAmount {
-  if (each) return each;
-  const total = readAmount(tokens);
-  if (total.cents == null) return total;
-  return checkAmount(Math.round(total.cents / count));
 }
 
 // ------------------------------------------------------------------- name
@@ -424,8 +301,9 @@ function readInstallmentAmount(
 const LEADING_CONNECTORS = wordSet(
   'de do da dos das no na nos nas em com pra para pro por pelo pela o a os as um uma e',
 );
+/** Not "pro": it ends names such as "iPhone 15 Pro". */
 const TRAILING_CONNECTORS = wordSet(
-  'de do da dos das no na nos nas em com pra para pro por pelo pela',
+  'de do da dos das no na nos nas em com pra para por pelo pela e',
 );
 
 function readName(tokens: Token[]) {
@@ -516,15 +394,11 @@ function readType(
 
 // ----------------------------------------------------------------- reader
 
-function dateIssue(message: string): QuickEntryIssue {
-  return { field: 'date', missing: false, message };
-}
-
 /** Payment of an expense, once its words were consumed. */
 function resolvePayment(
   match: CardMatch | null,
   cash: 'pix' | 'unspecified' | null,
-  unnamedCard: boolean,
+  unnamedCard: 'any' | 'unknown' | null,
   cards: Card[],
 ): Pick<QuickEntry, 'payment' | 'card'> & { issue: QuickEntryIssue | null } {
   const issue = (message: string): QuickEntryIssue => ({
@@ -539,7 +413,7 @@ function resolvePayment(
 
   const usable = cards.filter((card) => !card.expired);
   const onlyCard = usable.length === 1 ? usable[0]! : null;
-  const card = match?.card ?? (unnamedCard ? onlyCard : null);
+  const card = match?.card ?? (unnamedCard === 'any' ? onlyCard : null);
   if (card?.expired) {
     return {
       payment: 'card',
@@ -553,9 +427,11 @@ function resolvePayment(
     payment: 'card',
     card: null,
     issue: issue(
-      usable.length > 0
-        ? 'Escreva o nome do cartão'
-        : 'Você ainda não tem cartão no Perfil',
+      usable.length === 0
+        ? 'Você ainda não tem cartão no Perfil'
+        : unnamedCard === 'unknown'
+          ? 'Escreva o nome do cartão como está no Perfil'
+          : 'Escreva o nome do cartão',
     ),
   };
 }
@@ -583,26 +459,51 @@ export function readQuickEntry(
   const today = todayKey(now);
   const tokens = tokenize(text);
   const issues: QuickEntryIssue[] = [];
+  const refuse = (field: QuickEntryIssue['field'], message: string) =>
+    issues.push({ field, missing: false, message });
 
-  const kind = readKind(tokens);
-  const writtenFrequency = readFrequency(tokens);
-  const parts = readInstallments(tokens);
-  const installments = parts && parts.count > 1 ? parts.count : null;
-  const frequency = installments ? 'mensal' : writtenFrequency;
-  const written = readDate(tokens);
+  const direction = readDirection(tokens);
+  const { kind } = direction;
+  if (direction.issue) refuse('kind', direction.issue);
+  const repeat = readFrequency(tokens);
+  if (repeat.issue) refuse('frequency', repeat.issue);
+  const written = readDate(tokens, today);
   let cardMatch = findCard(tokens, cards);
   if (cardMatch)
     consume(tokens, cardMatch.start, cardMatch.end - cardMatch.start);
+  // "no nubank e no inter"
+  const otherCard = kind === 'expense' && cardMatch && findCard(tokens, cards);
+  if (otherCard && otherCard.cued) {
+    consume(tokens, otherCard.start, otherCard.end - otherCard.start);
+    refuse('payment', 'Escreva um cartão só');
+  }
   const cash = readCashPayment(tokens);
-  const unnamedCard =
-    kind === 'expense' && !cardMatch && !cash && readUnnamedCard(tokens);
+  const beforeCard = tokens.filter(({ used }) => !used);
+  const unnamedCard = cardMatch || cash ? null : readUnnamedCard(tokens);
+  const cardWordsUsed = beforeCard.filter(({ used }) => used);
 
-  const amount = parts
-    ? readInstallmentAmount(tokens, parts)
-    : readAmount(tokens);
-  if (amount.issue) issues.push(amount.issue);
+  // Last, over what is left: "12x no nubank de 100" is "12x de 100".
+  // The "+" stays: "100 + 50" are two amounts.
+  const unread = () => tokens.filter(({ used, raw }) => !used || raw === '+');
+  const parts = readInstallments(unread(), {
+    split: direction.split != null,
+    monthly: repeat.frequency === 'mensal',
+    monthlyAt: repeat.at,
+  });
+  const installments = parts && parts.count > 1 ? parts.count : null;
+  const frequency = installments ? 'mensal' : repeat.frequency;
+  if (installments && repeat.frequency === 'semanal') {
+    refuse('frequency', 'Parcelas são sempre uma por mês');
+  }
+  const amount = readTotalOrEach(unread(), parts, direction.split);
+  if (amount.issue) issues.push({ field: 'amount', ...amount.issue });
 
   let name = readName(tokens);
+  if (!name && kind === 'income' && unnamedCard) {
+    // "recebi 50 no Itaú", a bank without a card here.
+    for (const token of cardWordsUsed) token.used = false;
+    name = readName(tokens);
+  }
   if (!name && cardMatch && (kind === 'income' || !cardMatch.cued)) {
     // "nubank 50" and "recebi 50 no nubank": the bank is the name.
     for (const token of tokens.slice(cardMatch.start, cardMatch.end)) {
@@ -615,21 +516,40 @@ export function readQuickEntry(
     issues.push({ field: 'name', missing: true, message: 'Falta o nome' });
   }
 
+  const looseMonth = installments && !written && looseMonthAtEnd(tokens);
+
   let date: DayKey | null;
   let dayOfMonth: number | null = null;
+  let dateNotice: string | null = null;
   if (frequency === 'unica') {
-    date = resolveOneOffDate(written, today);
-    if (!date) issues.push(dateIssue('Essa data não existe'));
-    else if (kind === 'expense' && date > today) {
-      issues.push(dateIssue('Uma despesa única não pode ser no futuro'));
+    const future =
+      kind === 'expense' &&
+      (written ? written.type === 'month' && written.next : direction.ahead);
+    const when = resolveOneOffDate(written, today, direction.ahead);
+    date = when.date;
+    dateNotice = when.notice;
+    if (future || (kind === 'expense' && date && date > today)) {
+      refuse('date', 'Uma despesa única não pode ser no futuro');
+      date = null;
+    } else if (when.issue) refuse('date', when.issue);
+    else if (direction.ahead && !written) {
+      // Not received yet: today would put it in the balance right away.
+      refuse('date', 'Escreva quando, como "dia 20" ou "todo mês"');
       date = null;
     }
   } else {
-    const start = resolveStart(written, frequency, now);
-    date = start?.startsAt ?? null;
-    dayOfMonth = start?.dayOfMonth ?? null;
-    if (!start) {
-      issues.push(dateIssue('Não dá para começar nessa data'));
+    const start = resolveStart(written, frequency, now, direction.upcoming);
+    date = start.startsAt;
+    dayOfMonth = start.dayOfMonth;
+    if (start.issue === ALREADY_STARTED && installments) {
+      refuse('date', `${start.issue}. Lance só as parcelas que faltam`);
+    } else if (start.issue) refuse('date', start.issue);
+    else if (looseMonth) {
+      refuse('date', `Escreva "a partir de ${looseMonth}"`);
+      date = null;
+    } else if (kind === 'income' && direction.ahead && !written) {
+      refuse('date', 'Escreva o dia, como "dia 5"');
+      date = null;
     }
   }
 
@@ -643,6 +563,7 @@ export function readQuickEntry(
       ? resolvePayment(cardMatch, cash, unnamedCard, cards)
       : { payment: 'unspecified' as const, card: null, issue: null };
   if (payment.issue) issues.push(payment.issue);
+  const notices = [salaryNotice(kind, name, context.incomes), dateNotice];
 
   return {
     kind,
@@ -658,7 +579,7 @@ export function readQuickEntry(
     ...(installments && kind === 'expense'
       ? { typeKey: 'parcela', tagName: null }
       : readType(kind, name, context)),
-    notice: salaryNotice(kind, name, context.incomes),
+    notice: notices.filter(Boolean).join(' ') || null,
     issues,
   };
 }

@@ -8,9 +8,10 @@ import {
   validateSchedule,
 } from '@/components/shared/schedule-form/validate-schedule';
 import { BUILTIN_INCOME_TYPE_LABELS, INCOME_TYPE_LABELS } from '@/data/labels';
-import { parseDayKey, todayKey } from '@/lib/dates';
+import { addMonths, parseDayKey, todayKey } from '@/lib/dates';
 import type { EntryPayload } from '@/lib/entries-api';
 import { formatBrlInputValue, parseCurrencyInput } from '@/lib/format';
+import { lastDayOfMonth } from '@/lib/schedule';
 import type { Income, IncomeFrequency, IncomeType } from '@/types/finance';
 
 export type IncomeFormState = {
@@ -25,6 +26,8 @@ export type IncomeFormState = {
   endsAt: string;
   /** Expected date of a one-off income (YYYY-MM-DD). */
   date: string;
+  /** How many times it is received, kept while the day or month changes. */
+  installments?: number;
 };
 
 export const INCOME_FIELD_IDS = {
@@ -114,6 +117,32 @@ export function applyIncomeFrequency(
     date:
       frequency === 'unica' ? form.date || todayKey(now) : form.date,
   };
+}
+
+/** Applies typed changes; "3x de 100" stays 3 whatever day or month it moves to. */
+export function applyIncomeChanges(
+  form: IncomeFormState,
+  changes: Partial<IncomeFormState>,
+  context: { now: Date; previousStartsAt?: string | null },
+): IncomeFormState {
+  const next = { ...form, ...changes };
+  if (changes.endsAt != null && changes.endsAt !== form.endsAt) {
+    delete next.installments;
+    return next;
+  }
+  if (!form.installments || !form.endsAt || form.frequency !== 'mensal') {
+    return next;
+  }
+  // While the day is being typed the end waits for a valid one.
+  const schedule = resolveSchedule(
+    { day: next.receiveDay, month: next.receiveMonth },
+    context,
+  );
+  if (schedule) {
+    const first = schedule.startsAt.slice(0, 7);
+    next.endsAt = lastDayOfMonth(addMonths(first, form.installments - 1));
+  }
+  return next;
 }
 
 /** Returns the first problem found, or null when the form can be saved. */

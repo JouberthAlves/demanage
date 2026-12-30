@@ -7,6 +7,7 @@ import { useCreateExpense, useUpdateExpense } from '@/hooks/use-expenses';
 import { useFinancialNow } from '@/hooks/use-financial-now';
 import { getApiErrorMessage } from '@/lib/api-error';
 import {
+  applyExpenseChanges,
   applyExpenseFrequency,
   applyPayMode,
   buildExpensePayload,
@@ -62,7 +63,9 @@ export function useExpenseForm({
 
   function patch(changes: Partial<ExpenseFormState>) {
     setError(null);
-    setForm((current) => ({ ...current, ...changes }));
+    setForm((current) =>
+      applyExpenseChanges(current, changes, { now, previousStartsAt }),
+    );
   }
 
   function setFrequency(frequency: ExpenseFrequency) {

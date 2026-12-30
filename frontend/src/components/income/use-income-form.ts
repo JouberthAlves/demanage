@@ -6,6 +6,7 @@ import { useCreateEntry, useUpdateEntry } from '@/hooks/use-entries';
 import { useFinancialNow } from '@/hooks/use-financial-now';
 import { getApiErrorMessage } from '@/lib/api-error';
 import {
+  applyIncomeChanges,
   applyIncomeFrequency,
   buildIncomePayload,
   emptyIncomeForm,
@@ -41,7 +42,9 @@ export function useIncomeForm({
 
   function patch(changes: Partial<IncomeFormState>) {
     setError(null);
-    setForm((current) => ({ ...current, ...changes }));
+    setForm((current) =>
+      applyIncomeChanges(current, changes, { now, previousStartsAt }),
+    );
   }
 
   function setFrequency(frequency: IncomeFrequency) {
