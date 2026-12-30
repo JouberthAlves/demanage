@@ -220,7 +220,7 @@ function CardForm({ card, onDone }: CardFormProps) {
             <Label htmlFor='card-limit'>Limite</Label>
             <label
               htmlFor='card-no-limit'
-              className='flex cursor-pointer items-center gap-2 text-sm text-muted-foreground'
+              className='flex cursor-pointer items-center gap-2 text-sm text-muted-foreground max-md:min-h-11'
             >
               <Checkbox
                 id='card-no-limit'

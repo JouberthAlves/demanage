@@ -103,6 +103,7 @@ export function DatePicker({
       </div>
       <PopoverContent
         align='start'
+        collisionPadding={8}
         className='w-auto rounded-2xl border border-border bg-popover p-0'
       >
         <Calendar

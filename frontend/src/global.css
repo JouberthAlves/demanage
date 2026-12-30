@@ -101,6 +101,11 @@ html {
     @apply bg-background text-foreground antialiased;
   }
 
+  /* Focused only by code, when the button in use left the page. */
+  h1:focus {
+    outline: none;
+  }
+
   button:not(:disabled),
   [role='button']:not(:disabled) {
     cursor: pointer;

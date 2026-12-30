@@ -194,7 +194,7 @@ function PiggyMoneyForm({
             <div className='space-y-1'>
               <Label
                 htmlFor='piggy-skip-balance-deduction'
-                className='cursor-pointer leading-snug'
+                className='cursor-pointer leading-snug max-md:-mt-3 max-md:min-h-11'
               >
                 Não descontar este valor do meu saldo
               </Label>

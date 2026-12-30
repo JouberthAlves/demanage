@@ -10,6 +10,7 @@ import { PendingBar } from '@/components/layout/pending-bar';
 import { useCards } from '@/hooks/use-cards';
 import { useEntries } from '@/hooks/use-entries';
 import { useExpenses } from '@/hooks/use-expenses';
+import { useFocusKeeper } from '@/hooks/use-focus-keeper';
 import { usePiggyBanks } from '@/hooks/use-piggy-banks';
 import { preloadPages } from '@/lib/page-loaders';
 
@@ -39,6 +40,7 @@ export function AppLayout() {
   const [quickEntryUsed, setQuickEntryUsed] = useState(false);
   const [quickEntryLoading, setQuickEntryLoading] = useState(false);
   const loadingRef = useRef(false);
+  useFocusKeeper();
 
   useEffect(() => {
     // Ready before the first tap; opening it tries again if this fails.
