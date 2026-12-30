@@ -98,3 +98,20 @@ test('the São Paulo day decides whether the debit day was reached', () => {
     'Confirmar pagamento',
   );
 });
+
+test('weekly expenses report progress and never ask for a confirmation', () => {
+  // Thursdays from 1 October 2026: 1, 8, 15, 22 and 29.
+  const weekly = expense({ frequency: 'semanal', dueDay: 1, startsAt: '2026-10-01' });
+  assert.deepEqual(expensePayState(weekly, now, false), {
+    label: 'Automática',
+    disabled: true,
+  });
+  assert.deepEqual(expenseStatusNote(weekly, now), {
+    tone: 'muted',
+    text: '2 de 5 já no saldo neste mês',
+  });
+  assert.equal(
+    expenseStatusNote({ ...weekly, startsAt: '2027-01-07' }, now)?.text,
+    'Nenhuma neste mês',
+  );
+});

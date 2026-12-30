@@ -178,3 +178,18 @@ test('salary versions freeze previous forecasts and holds keep separate delayed 
   assert.equal(incomeContributionThisMonth(salary, november), 0);
   assert.equal(incomeContributionThisMonth({ ...salary, salaryHolds: [{ month: '2026-09' }] }, october), 4500);
 });
+
+test('weekly incomes follow their real dates and forecast the whole month', () => {
+  const weekly: Income = {
+    id: 'weekly',
+    name: 'Aulas',
+    amount: 200,
+    type: 'freelance',
+    frequency: 'semanal',
+    receiveDay: 3,
+    startsAt: '2026-12-03',
+  };
+  const now = new Date('2026-12-14T15:00:00.000Z');
+  assert.equal(incomeContributionThisMonth(weekly, now), 400);
+  assert.equal(incomeForecastContributionThisMonth(weekly, now), 1000);
+});

@@ -4,6 +4,7 @@ import {
   isExpenseAutoDebitedThisMonth,
   isExpenseInvoicePaidThisMonth,
   isExpensePaidThisMonth,
+  weeklyExpenseProgress,
 } from '@/lib/expense-schedule';
 import { expenseCashAmount } from '@/lib/expense-splits';
 import type { RecurringExpense } from '@/types/finance';
@@ -29,6 +30,10 @@ export function expensePayState(
   if (expenseCashAmount(expense) <= 0) {
     return { label: 'Via fatura', disabled: true };
   }
+  // Weekly debits have no confirmation of their own: they enter by date.
+  if (expense.frequency === 'semanal') {
+    return { label: 'Automática', disabled: true };
+  }
   if (isExpensePaidThisMonth(expense, now)) {
     return { label: 'Pago', disabled: true };
   }
@@ -52,6 +57,16 @@ export function expenseStatusNote(
   const recurring = expense.frequency !== 'unica' && !expense.isInvoice;
   if (!recurring || expenseCashAmount(expense) <= 0) return null;
 
+  if (expense.frequency === 'semanal') {
+    const { reached, total } = weeklyExpenseProgress(expense, now);
+    return {
+      tone: 'muted',
+      text:
+        total === 0
+          ? 'Nenhuma neste mês'
+          : `${reached} de ${total} já no saldo neste mês`,
+    };
+  }
   if (isExpensePaidThisMonth(expense, now)) {
     return { tone: 'good', text: 'Pagamento confirmado' };
   }

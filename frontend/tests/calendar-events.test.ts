@@ -5,11 +5,11 @@ import {
   buildCalendarEvents,
   type CalendarSource,
   monthGrid,
-  occurrencesInMonth,
   overdueInvoices,
   relativeDayLabel,
   summarizeEvents,
 } from '@/lib/calendar-events';
+import { occurrencesInMonth } from '@/lib/schedule';
 import type {
   Card,
   Income,

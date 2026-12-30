@@ -5,6 +5,7 @@ import {
   isIncomeReceivedThisMonth,
   isSalaryManuallyReceived,
   isSalaryWaitingForConfirmation,
+  weeklyIncomeProgress,
 } from '@/lib/income-schedule';
 import { formatDayKeyBr } from '@/lib/schedule-labels';
 import type { EntryReceiptOccurrence, Income } from '@/types/finance';
@@ -66,6 +67,15 @@ export function incomeStatus(income: Income, now: Date): IncomeStatus {
             : 'Recebimento confirmado',
         }
       : { tone: 'warn', text: 'Aguardando confirmação' };
+  } else if (income.frequency === 'semanal') {
+    const { reached, total } = weeklyIncomeProgress(income, now);
+    note = {
+      tone: 'muted',
+      text:
+        total === 0
+          ? 'Nenhuma neste mês'
+          : `${reached} de ${total} já no saldo neste mês`,
+    };
   } else {
     note = isIncomeReceivedThisMonth(income, now) ? null : waitingForDay;
   }

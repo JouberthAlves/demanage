@@ -3,9 +3,7 @@ import {
   INCOME_FREQUENCY_LABELS,
 } from '@/data/labels';
 import {
-  addDays,
   addMonths,
-  clampedDayKey,
   type DayKey,
   dayKeyOf,
   daysInMonth,
@@ -26,7 +24,13 @@ import {
 } from '@/lib/income-schedule';
 import { fromCents, toCents } from '@/lib/money';
 import type { PiggyCashMovement } from '@/lib/piggy-api';
-import { isWithinSchedule } from '@/lib/schedule';
+import {
+  dayInMonth,
+  daysBetween,
+  lastDayOfMonth,
+  occurrencesInMonth,
+  type RecurringSchedule,
+} from '@/lib/schedule';
 import { formatDayKeyBr } from '@/lib/schedule-labels';
 import type {
   Card,
@@ -81,7 +85,6 @@ export type CalendarSummary = {
   open: number;
 };
 
-const DAY_MS = 86_400_000;
 const NO_PAYMENT_RECORD: StatusNote = {
   tone: 'warn',
   text: 'Sem registro de pagamento',
@@ -106,56 +109,7 @@ function civilDay(value: string | null | undefined): DayKey | null {
   return value.length === 10 ? value : dayKeyOf(value);
 }
 
-function daysBetween(from: DayKey, to: DayKey) {
-  return Math.round(
-    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS,
-  );
-}
-
-function dayInMonth(month: MonthKey, day: number): DayKey {
-  const { year, month: monthNumber } = parseMonthKey(month)!;
-  return clampedDayKey(year, monthNumber, day);
-}
-
-function monthEnd(month: MonthKey): DayKey {
-  const { year, month: monthNumber } = parseMonthKey(month)!;
-  return `${month}-${daysInMonth(year, monthNumber)}`;
-}
-
-type Schedule = {
-  frequency: 'mensal' | 'semanal' | 'unica';
-  dayOfMonth: number | undefined;
-  startsAt?: string;
-  endsAt?: string;
-  createdAt?: string;
-};
-
-/**
- * Real calendar days of a recurring item inside `month`. Weekly items repeat
- * on the weekday of their first occurrence (4 or 5 times a month), the same
- * rule card billing uses.
- */
-export function occurrencesInMonth(schedule: Schedule, month: MonthKey) {
-  const start = schedule.startsAt?.slice(0, 10) ?? civilDay(schedule.createdAt);
-  const window = { startsAt: start, endsAt: schedule.endsAt };
-
-  if (schedule.frequency === 'mensal') {
-    const day = dayInMonth(month, schedule.dayOfMonth ?? 1);
-    return isWithinSchedule(day, window) ? [day] : [];
-  }
-  if (schedule.frequency !== 'semanal' || !start) return [];
-
-  const first = `${month}-01`;
-  const last = monthEnd(month);
-  const offset = ((-daysBetween(start, first) % 7) + 7) % 7;
-  const days: DayKey[] = [];
-  for (let day = addDays(first, offset); day <= last; day = addDays(day, 7)) {
-    if (isWithinSchedule(day, window)) days.push(day);
-  }
-  return days;
-}
-
-function expenseSchedule(expense: RecurringExpense): Schedule {
+function expenseSchedule(expense: RecurringExpense): RecurringSchedule {
   return { ...expense, dayOfMonth: expense.dueDay };
 }
 
@@ -407,7 +361,7 @@ function recurringIncomeEvents(
   today: DayKey,
 ): CalendarEvent[] {
   const salary = income.type === 'salario' && income.frequency === 'mensal';
-  const monthInstant = instantForDayKey(monthEnd(month));
+  const monthInstant = instantForDayKey(lastDayOfMonth(month));
   const rate = salary
     ? salaryRateInMonth(income, monthInstant)
     : { amount: income.amount, receiveDay: income.receiveDay };
@@ -542,7 +496,7 @@ function upcomingInvoiceEvents(
 ): CalendarEvent[] {
   if (!card.closingDay || month < today.slice(0, 7)) return [];
   const lastInvoiced = card.lastInvoicedOn?.slice(0, 10) ?? '';
-  const last = monthEnd(month);
+  const last = lastDayOfMonth(month);
 
   let cursor = today.slice(0, 7);
   let closing = dayInMonth(cursor, card.closingDay);

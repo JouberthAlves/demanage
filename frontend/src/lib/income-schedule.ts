@@ -1,8 +1,9 @@
-import { monthlyAmount } from '@/data/labels';
 import { currentMonthKey, dayKeyOf, todayKey } from '@/lib/dates';
+import { fromCents, toCents } from '@/lib/money';
 import {
   isSameMonth,
   isWithinSchedule,
+  occurrenceProgress,
   scheduledDayThisMonth,
 } from '@/lib/schedule';
 import type { Income } from '@/types/finance';
@@ -12,6 +13,15 @@ export { buildScheduleStartsAt } from '@/lib/schedule';
 /** Month (São Paulo calendar) used for receivedForMonth / receiptHoldForMonth. */
 export function incomeMonthKey(now: Date = new Date()) {
   return currentMonthKey(now);
+}
+
+/** Real weekly receipts of this month: how many already came, and the total. */
+export function weeklyIncomeProgress(income: Income, now: Date = new Date()) {
+  return occurrenceProgress({ ...income, dayOfMonth: income.receiveDay }, now);
+}
+
+function times(amount: number, count: number) {
+  return fromCents(toCents(amount) * count);
 }
 
 /** The most recent salary rate at a particular civil month, not today's profile amount. */
@@ -64,6 +74,9 @@ export function isIncomeAutoReceivedThisMonth(
     const date = income.date?.slice(0, 10);
     if (!date) return false;
     return isSameMonth(date, now) && today >= date;
+  }
+  if (income.frequency === 'semanal') {
+    return weeklyIncomeProgress(income, now).reached > 0;
   }
 
   const rate = income.type === 'salario' && income.frequency === 'mensal'
@@ -118,12 +131,15 @@ export function incomeForecastContributionThisMonth(
     const date = income.date?.slice(0, 10);
     return date && isSameMonth(date, now) ? income.amount : 0;
   }
+  if (income.frequency === 'semanal') {
+    return times(income.amount, weeklyIncomeProgress(income, now).total);
+  }
   const rate = income.type === 'salario' && income.frequency === 'mensal'
     ? salaryRateInMonth(income, now)
     : { amount: income.amount, receiveDay: income.receiveDay ?? 1 };
   const receiveDay = scheduledDayThisMonth(rate.receiveDay, now);
   if (!isWithinSchedule(receiveDay, income)) return 0;
-  return monthlyAmount(rate.amount, income.frequency);
+  return rate.amount;
 }
 
 /** Current balance: one-off incomes require receipts; recurring incomes keep their schedule rules. */
@@ -145,10 +161,13 @@ export function incomeContributionThisMonth(
     );
     const scheduledCash =
       !currentCycleHasReceipt && isIncomeReceivedThisMonth(income, now)
-        ? monthlyAmount(salaryRateInMonth(income, now).amount, income.frequency)
+        ? salaryRateInMonth(income, now).amount
         : 0;
     return receivedCash + scheduledCash;
   }
+  if (income.frequency === 'semanal') {
+    return times(income.amount, weeklyIncomeProgress(income, now).reached);
+  }
   if (!isIncomeReceivedThisMonth(income, now)) return 0;
-  return monthlyAmount(income.amount, income.frequency);
+  return income.amount;
 }
