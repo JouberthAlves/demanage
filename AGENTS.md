@@ -56,6 +56,7 @@ Express 5 + TypeScript, Prisma 7 e PostgreSQL. A API fornece autenticação, dad
 |------|--------|--------|
 | `/` | Dashboard | KPIs + gráficos neon |
 | `/perfil` | Perfil | Nome, salário, cartões |
+| `/calendario` | Calendário | Entradas, vencimentos e faturas por dia; pagar e confirmar |
 | `/despesas` | Despesas | CRUD despesas recorrentes |
 | `/entradas` | Entradas | CRUD entradas |
 
@@ -68,6 +69,7 @@ frontend/src/
   components/
     layout/              # sidebar, topbar, page-header
     dashboard/           # KPI + charts
+    calendar/            # grade do mês + painel do dia
     expenses/ income/ profile/
     ui/                  # shadcn (gerado; evitar editar sem necessidade)
   stores/finance-store.ts

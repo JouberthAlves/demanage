@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router';
 
+import { CalendarPage } from '@/pages/calendar-page';
 import { CurrenciesPage } from '@/pages/currencies-page';
 import { DashboardPage } from '@/pages/dashboard-page';
 import { ExpensesPage } from '@/pages/expenses-page';
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <DashboardPage /> },
           { path: 'perfil', element: <ProfilePage /> },
+          { path: 'calendario', element: <CalendarPage /> },
           { path: 'integracoes', element: <IntegrationsPage /> },
           { path: 'despesas', element: <ExpensesPage /> },
           { path: 'cofrinho', element: <PiggyPage /> },

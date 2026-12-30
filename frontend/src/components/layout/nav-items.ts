@@ -1,5 +1,6 @@
 import {
   BadgeDollarSign,
+  CalendarDays,
   Landmark,
   LayoutDashboard,
   type LucideIcon,
@@ -19,6 +20,7 @@ export type AppNavItem = {
 export const APP_NAV_ITEMS: AppNavItem[] = [
   { to: '/perfil', label: 'Perfil', icon: UserRound },
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/calendario', label: 'Calendário', icon: CalendarDays },
   { to: '/despesas', label: 'Despesas', icon: Receipt },
   { to: '/entradas', label: 'Entradas', icon: TrendingUp },
   { to: '/cofrinho', label: 'Cofrinho', icon: PiggyBank },
