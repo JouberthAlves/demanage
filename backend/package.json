@@ -82,9 +82,9 @@
       "flatted": "3.4.2",
       "ip-address": "10.7.4",
       "js-yaml": "4.3.2",
-      "minimatch@10": "11.0.13",
-      "minimatch@11": "11.0.13",
-      "mysql2": "3.23.1",
+      "minimatch@10": "11.0.25",
+      "minimatch@11": "11.0.25",
+      "mysql2": "3.25.0",
       "qs": "6.16.1"
     }
   }
