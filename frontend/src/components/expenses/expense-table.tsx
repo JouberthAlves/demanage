@@ -7,11 +7,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { EXPENSE_FREQUENCY_LABELS } from '@/data/labels';
+import { EXPENSE_FREQUENCY_LABELS, MONTH_LABELS } from '@/data/labels';
 import { getCardTone } from '@/lib/card-tone';
-import { expensePayState, expenseStatusNote } from '@/lib/expense-pay-state';
+import type { ExpenseMonthRow } from '@/lib/expense-month';
+import { expensePayState } from '@/lib/expense-pay-state';
 import { formatExpensePaymentLabel } from '@/lib/expense-splits';
 import { formatCurrency } from '@/lib/format';
+import { installmentProgress } from '@/lib/installments';
 import { formatDayKeyBr } from '@/lib/schedule-labels';
 import type { Card, RecurringExpense } from '@/types/finance';
 
@@ -20,7 +22,7 @@ import { expenseDiscountLabel } from './expense-labels';
 import { ExpenseRowActions } from './expense-row-actions';
 
 type ExpenseTableProps = {
-  expenses: RecurringExpense[];
+  rows: ExpenseMonthRow[];
   cards: Card[];
   now: Date;
   pending: boolean;
@@ -56,9 +58,19 @@ function PaymentCell({
   );
 }
 
+/** "3 de 12 · set/2027" for installments, the end date for the rest. */
+function endLabel(expense: RecurringExpense, now: Date) {
+  if (expense.frequency === 'unica' || expense.isInvoice) return '—';
+  const progress = installmentProgress(expense, now);
+  if (!progress) return formatDayKeyBr(expense.endsAt) ?? '—';
+  const [year, month] = progress.lastMonth.split('-');
+  const name = MONTH_LABELS[Number(month)]?.slice(0, 3).toLowerCase();
+  return `${progress.paid} de ${progress.total} · ${name}/${year}`;
+}
+
 /** Desktop table of expenses. */
 export function ExpenseTable({
-  expenses,
+  rows,
   cards,
   now,
   pending,
@@ -82,15 +94,18 @@ export function ExpenseTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {expenses.map((expense) => {
-            const showEndsAt =
-              expense.frequency !== 'unica' && !expense.isInvoice;
+          {rows.map((row) => {
+            const { expense } = row;
             return (
               <TableRow key={expense.id}>
                 <TableCell className='font-medium'>
                   {expense.name}
                   <StatusNote
-                    note={expenseStatusNote(expense, now)}
+                    note={
+                      expense.isInvoice && row.note?.tone === 'warn'
+                        ? { ...row.note, text: `Falta pagar, ${row.support}` }
+                        : row.note
+                    }
                     className='mt-0.5'
                   />
                 </TableCell>
@@ -107,15 +122,19 @@ export function ExpenseTable({
                   {expenseDiscountLabel(expense) ?? '—'}
                 </TableCell>
                 <TableCell className='text-muted-foreground'>
-                  {showEndsAt ? (formatDayKeyBr(expense.endsAt) ?? '—') : '—'}
+                  {endLabel(expense, now)}
                 </TableCell>
                 <TableCell className='text-right font-semibold'>
-                  {formatCurrency(expense.amount)}
+                  {formatCurrency(row.amount)}
                 </TableCell>
                 <TableCell className='text-right'>
                   <ExpenseRowActions
                     expense={expense}
-                    payState={expensePayState(expense, now, pending)}
+                    payState={
+                      row.current || row.payable
+                        ? expensePayState(expense, now, pending)
+                        : null
+                    }
                     pending={pending}
                     onPay={() => onPay(expense)}
                     onEdit={() => onEdit(expense)}

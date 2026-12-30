@@ -18,3 +18,17 @@ export function matchesListFilter(
       : builtinKey === filter && !item.customTagId);
   return matchesSearch && matchesFilter;
 }
+
+/**
+ * Filter value read from the URL. Unknown values fall back to `fallback`;
+ * while the options are still loading (`ready` false) the value is trusted.
+ */
+export function resolveFilterValue(
+  raw: string,
+  options: string[],
+  fallback: string,
+  ready = true,
+) {
+  if (!raw) return fallback;
+  return !ready || options.includes(raw) ? raw : fallback;
+}

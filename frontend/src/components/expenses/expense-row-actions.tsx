@@ -2,40 +2,40 @@ import { Pencil, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import type { ExpensePayState } from '@/lib/expense-pay-state';
-import { cn } from '@/lib/utils';
 import type { RecurringExpense } from '@/types/finance';
 
 type ExpenseRowActionsProps = {
   expense: RecurringExpense;
-  payState: ExpensePayState;
+  /** null outside the current month, where there is nothing to pay. */
+  payState: ExpensePayState | null;
   pending: boolean;
-  className?: string;
   onPay: () => void;
   onEdit: () => void;
   onDelete: () => void;
 };
 
-/** Pay / edit / delete buttons shared by the table row and the mobile card. */
+/** Pay / edit / delete buttons of a table row. */
 export function ExpenseRowActions({
   expense,
   payState,
   pending,
-  className,
   onPay,
   onEdit,
   onDelete,
 }: ExpenseRowActionsProps) {
   return (
-    <div className={cn('flex justify-end gap-1', className)}>
-      <Button
-        variant='secondary'
-        size='sm'
-        className='rounded-lg'
-        disabled={payState.disabled}
-        onClick={onPay}
-      >
-        {payState.label}
-      </Button>
+    <div className='flex justify-end gap-1'>
+      {payState ? (
+        <Button
+          variant='secondary'
+          size='sm'
+          className='rounded-lg'
+          disabled={payState.disabled}
+          onClick={onPay}
+        >
+          {payState.label}
+        </Button>
+      ) : null}
       {!expense.isInvoice ? (
         <Button
           variant='ghost'

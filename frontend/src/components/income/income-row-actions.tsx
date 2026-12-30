@@ -36,6 +36,7 @@ function EditDeleteButtons({
       <Button
         variant='ghost'
         size='icon-sm'
+        className='max-md:size-11'
         aria-label={`Editar ${income.name}`}
         onClick={onEdit}
       >
@@ -44,6 +45,7 @@ function EditDeleteButtons({
       <Button
         variant='ghost'
         size='icon-sm'
+        className='max-md:size-11'
         aria-label={`Excluir ${income.name}`}
         disabled={deletePending}
         onClick={onDelete}
@@ -90,7 +92,7 @@ export function IncomeRowActions({
             <Button
               variant='secondary'
               size='sm'
-              className='rounded-lg'
+              className='rounded-lg max-md:h-11 max-md:px-4'
               disabled={receiptPending}
               onClick={() => onReceipt(income, 'received')}
             >
@@ -101,7 +103,7 @@ export function IncomeRowActions({
             <Button
               variant='ghost'
               size='sm'
-              className='rounded-lg'
+              className='rounded-lg max-md:h-11 max-md:px-4'
               disabled={receiptPending}
               onClick={() => onReceipt(income, 'waiting')}
             >
@@ -115,7 +117,7 @@ export function IncomeRowActions({
         <Button
           variant={status.oneOffReceipt ? 'ghost' : 'secondary'}
           size='sm'
-          className='rounded-lg'
+          className='rounded-lg max-md:h-11 max-md:px-4'
           disabled={receiptPending}
           onClick={() =>
             status.oneOffReceipt

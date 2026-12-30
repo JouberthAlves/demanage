@@ -22,6 +22,8 @@ type PayDialogProps = {
   pending: boolean;
   onCancel: () => void;
   onConfirm: () => Promise<void>;
+  /** Sends the focus back; the dialog has no trigger to return to. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 type PayVariant = 'invoice' | 'in_balance' | 'early' | 'already_paid';
@@ -98,6 +100,7 @@ export function ExpensePayDialog({
   pending,
   onCancel,
   onConfirm,
+  onCloseAutoFocus,
 }: PayDialogProps) {
   const variant = payVariant(expense, now);
   const copy = PAY_COPY[variant];
@@ -109,7 +112,7 @@ export function ExpensePayDialog({
         if (!open && !pending) onCancel();
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{copy.title}</AlertDialogTitle>
           <AlertDialogDescription>
@@ -139,12 +142,8 @@ export function ExpenseDeleteDialog({
   pending,
   onCancel,
   onConfirm,
-}: {
-  expense: RecurringExpense | null;
-  pending: boolean;
-  onCancel: () => void;
-  onConfirm: () => Promise<void>;
-}) {
+  onCloseAutoFocus,
+}: Omit<PayDialogProps, 'now'>) {
   return (
     <AlertDialog
       open={expense != null}
@@ -152,7 +151,7 @@ export function ExpenseDeleteDialog({
         if (!open && !pending) onCancel();
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>Excluir despesa?</AlertDialogTitle>
           <AlertDialogDescription>

@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { Search } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
@@ -15,93 +15,127 @@ import { cn } from '@/lib/utils';
 
 import type { SelectOption } from './custom-tag-select';
 
-type ListFiltersProps = {
-  search: string;
-  onSearchChange: (value: string) => void;
-  searchPlaceholder: string;
+type ListSearchProps = {
+  id?: string;
   value: string;
-  onValueChange: (value: string) => void;
-  selectPlaceholder: string;
-  /** Accessible name of the select, whose text only shows the choice. */
-  filterLabel: string;
-  allLabel: string;
-  options: SelectOption[];
+  onChange: (value: string) => void;
+  placeholder: string;
+  className?: string;
 };
 
-/** Search box plus a category / type select used above the list pages. */
-export function ListFilters({
-  search,
-  onSearchChange,
-  searchPlaceholder,
+/** Search box of the list pages. Names go up to 100 characters. */
+export function ListSearch({
+  id,
   value,
-  onValueChange,
-  selectPlaceholder,
-  filterLabel,
-  allLabel,
-  options,
-}: ListFiltersProps) {
+  onChange,
+  placeholder,
+  className,
+}: ListSearchProps) {
   return (
-    <div className='mb-4 flex flex-col gap-3 sm:flex-row'>
-      <div className='relative flex-1'>
-        <Search className='pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground' />
-        <Input
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={searchPlaceholder}
-          aria-label={searchPlaceholder}
-          className='rounded-lg pl-9'
-        />
-      </div>
-      <Select
+    <div className={cn('relative flex-1', className)}>
+      <Search className='pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground' />
+      <Input
+        id={id}
         value={value}
-        onValueChange={(next) => {
-          if (next) onValueChange(next);
-        }}
-      >
-        <SelectTrigger
-          aria-label={filterLabel}
-          className='w-full rounded-lg sm:w-48'
-        >
-          <SelectValue placeholder={selectPlaceholder} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value='all'>{allLabel}</SelectItem>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        maxLength={100}
+        className='rounded-lg pl-9 max-md:h-11'
+      />
     </div>
   );
 }
 
-/** "Já no saldo" and "Resultado do filtro" tiles of the page hero. */
-export function SummaryTiles({
-  total,
-  filteredTotal,
-  totalClassName,
-}: {
-  total: number;
-  filteredTotal: number;
-  totalClassName: string;
-}) {
+type ListSelectProps = {
+  value: string;
+  onChange: (value: string) => void;
+  options: SelectOption[];
+  /** Accessible name of the select, whose text only shows the choice. */
+  label: string;
+  /** Text of the closed select, when it is shorter than the option. */
+  text?: string;
+  className?: string;
+};
+
+export function ListSelect({
+  value,
+  onChange,
+  options,
+  label,
+  text,
+  className,
+}: ListSelectProps) {
+  const chosen = options.find((option) => option.value === value)?.label;
   return (
-    <div className='grid gap-3 sm:grid-cols-2'>
-      <div className='rounded-xl border border-border bg-black/25 p-4'>
-        <p className='text-xs text-muted-foreground'>Já no saldo / mês</p>
-        <p className={cn('mt-2 text-2xl font-semibold', totalClassName)}>
-          {formatCurrency(total)}
-        </p>
-      </div>
-      <div className='rounded-xl border border-border bg-black/25 p-4'>
-        <p className='text-xs text-muted-foreground'>Resultado do filtro</p>
-        <p className='mt-2 text-2xl font-semibold'>
-          {formatCurrency(filteredTotal)}
-        </p>
-      </div>
-    </div>
+    <Select
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next);
+      }}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className={cn('rounded-lg max-md:data-[size=default]:h-11', className)}
+      >
+        <SelectValue>
+          <span className='truncate'>{text ?? chosen}</span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent className='max-w-[calc(100vw-2rem)]'>
+        {options.map((option) => (
+          <SelectItem
+            key={option.value}
+            value={option.value}
+            className='[overflow-wrap:anywhere] max-md:min-h-11'
+          >
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export type SummaryFigure = {
+  label: string;
+  /** null while the value is loading. */
+  value: number | null;
+  /** Small text that says what the number counts. */
+  hint?: string;
+  desktopOnly?: boolean;
+  className?: string;
+};
+
+/** Totals above a list: one line each on phones, side by side on desktop. */
+export function SummaryFigures({ figures }: { figures: SummaryFigure[] }) {
+  return (
+    <dl className='mb-4 flex flex-col gap-1.5 md:mb-5 md:flex-row md:flex-wrap md:gap-x-12 md:gap-y-4'>
+      {figures.map((figure) => (
+        <div
+          key={figure.label}
+          className={cn(
+            'flex min-w-0 items-baseline justify-between gap-3 md:block',
+            figure.desktopOnly && 'max-md:hidden',
+          )}
+        >
+          <dt className='text-sm text-muted-foreground md:text-xs'>
+            {figure.label}
+            {figure.hint ? (
+              <span className='text-xs'> ({figure.hint})</span>
+            ) : null}
+          </dt>
+          <dd
+            className={cn(
+              'text-[15px] font-semibold tabular-nums md:mt-1 md:text-2xl',
+              figure.className,
+            )}
+          >
+            {figure.value === null ? '—' : formatCurrency(figure.value)}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -117,7 +151,9 @@ export function ListLoading() {
 }
 
 export function ListError({ message }: { message: string }) {
-  return <div className={cn(STATE_BOX, 'h-28 text-destructive')}>{message}</div>;
+  return (
+    <div className={cn(STATE_BOX, 'h-28 text-destructive')}>{message}</div>
+  );
 }
 
 export function ListEmpty({
@@ -126,15 +162,17 @@ export function ListEmpty({
   iconBoxClassName,
   title,
   description,
+  action,
 }: {
   icon: ComponentType<{ className?: string }>;
   iconClassName: string;
   iconBoxClassName: string;
   title: string;
   description: string;
+  action?: ReactNode;
 }) {
   return (
-    <div className={cn(STATE_BOX, 'h-40 flex-col gap-2 text-center')}>
+    <div className={cn(STATE_BOX, 'min-h-40 flex-col gap-2 p-4 text-center')}>
       <div
         className={cn(
           'flex size-12 items-center justify-center rounded-2xl',
@@ -145,29 +183,17 @@ export function ListEmpty({
       </div>
       <p className='font-medium'>{title}</p>
       <p className='text-sm text-muted-foreground'>{description}</p>
+      {action}
     </div>
   );
 }
 
-/** "3 despesas • R$ 10,00 filtrado / mês" footer. */
-export function ListFooter({
-  count,
-  noun,
-  filteredTotal,
-  total,
-}: {
-  count: number;
-  noun: string;
-  filteredTotal: number;
-  total: number;
-}) {
+/** "9 despesas" */
+export function ListFooter({ count, noun }: { count: number; noun: string }) {
   return (
     <p className='mt-3 text-sm text-muted-foreground'>
       {count} {noun}
-      {count === 1 ? '' : 's'} • {formatCurrency(filteredTotal)} filtrado
-      {filteredTotal !== total
-        ? ` · ${formatCurrency(total)} no total`
-        : ' / mês'}
+      {count === 1 ? '' : 's'}
     </p>
   );
 }

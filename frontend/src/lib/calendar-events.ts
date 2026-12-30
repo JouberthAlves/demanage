@@ -138,7 +138,7 @@ export function invoiceDueOn(closedOn: DayKey, dueDay: number): DayKey {
  * When a closed invoice closed and is due. `dueOn` is null when the card has
  * no due day or is gone (archived): only the closing day is known then.
  */
-function invoiceDays(expense: RecurringExpense, cards: Card[]) {
+export function invoiceDays(expense: RecurringExpense, cards: Card[]) {
   const closedOn =
     expense.billingPeriodEnd?.slice(0, 10) ?? expense.registeredAt;
   const dueDay = cards.find((card) => card.id === expense.cardId)?.dueDay;
@@ -148,7 +148,7 @@ function invoiceDays(expense: RecurringExpense, cards: Card[]) {
   };
 }
 
-function invoiceEvents(
+export function invoiceEvents(
   expense: RecurringExpense,
   month: MonthKey,
   today: DayKey,
