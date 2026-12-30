@@ -177,7 +177,6 @@ test('one-off dates resolve to the latest day up to today', () => {
     ['pão 5 dia 7', '2026-12-07'],
     ['pão 5 no dia 14', TODAY],
     ['pão 5 dia 20', '2026-11-20'],
-    ['pão 5 dia 31', '2026-10-31'],
     ['pão 5 7/12', '2026-12-07'],
     ['pão 5 em 07/12', '2026-12-07'],
     ['pão 5 25/12/2025', '2025-12-25'],
@@ -203,6 +202,9 @@ test('a date a year away is asked, another month is pointed out', () => {
   assert.deepEqual(issues('pão 5 25/12'), ['date']);
   assert.deepEqual(issues('luz 100 15/12'), ['date']);
   assert.match(read('pão 5 dia 20').notice ?? '', /novembro/);
+  // November has no 31st: October would be a guess.
+  assert.deepEqual(issues('pão 5 dia 31'), ['date']);
+  assert.match(read('pão 5 dia 31').issues[0]!.message, /como 31\/10/);
   assert.equal(read('pão 5 dia 7').notice, null);
 });
 
@@ -211,10 +213,6 @@ test('dates cross the month, the year and February', () => {
   const newYear = at('2027-01-01T15:00:00.000Z');
   assert.deepEqual(brief('pão 5 ontem', newYear)[2], '2026-12-31');
   assert.deepEqual(brief('pão 5 dia 2', newYear)[2], '2026-12-02');
-  assert.deepEqual(
-    brief('pão 5 dia 30', at('2027-03-14T15:00:00.000Z'))[2],
-    '2027-01-30',
-  );
   assert.deepEqual(
     brief('pão 5 29/02', at('2028-03-14T15:00:00.000Z'))[2],
     '2028-02-29',

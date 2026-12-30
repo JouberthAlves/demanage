@@ -745,6 +745,12 @@ export function resolveOneOffDate(
     const target = shiftMonth(today, -back);
     const key = existingDay(target.year, target.month, day);
     if (!key || key > today) continue;
+    if (back > 1) {
+      // "dia 31" on 14/12 skips November: nobody means October without saying.
+      return refused(
+        `Qual mês? Escreva a data inteira, como ${key.slice(8)}/${key.slice(5, 7)}`,
+      );
+    }
     const name = MONTH_LABELS[target.month]?.toLowerCase();
     return resolved(
       key,
