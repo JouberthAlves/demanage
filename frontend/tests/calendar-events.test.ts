@@ -4,12 +4,14 @@ import test from 'node:test';
 import {
   buildCalendarEvents,
   type CalendarSource,
+  invoiceDueOn,
   monthGrid,
   overdueInvoices,
   relativeDayLabel,
   summarizeEvents,
 } from '@/lib/calendar-events';
-import { occurrencesInMonth } from '@/lib/schedule';
+import { addMonths } from '@/lib/dates';
+import { dayInMonth, occurrencesInMonth } from '@/lib/schedule';
 import type {
   Card,
   Income,
@@ -342,7 +344,7 @@ test('a paid invoice moves to the day the money left', () => {
   const [event] = build({ expenses: [invoice] });
   assert.equal(event?.day, '2026-12-05');
   assert.equal(event?.detail, 'Fechou em 28/11/2026');
-  assert.deepEqual(overdueInvoices([invoice], TODAY), []);
+  assert.deepEqual(overdueInvoices([invoice], TODAY, []), []);
 });
 
 test('only unpaid invoices from earlier months are overdue', () => {
@@ -361,10 +363,280 @@ test('only unpaid invoices from earlier months are overdue', () => {
       expense({ id: 'monthly' }),
     ],
     TODAY,
+    [card({})],
   );
   assert.deepEqual(
     events.map((event) => event.id),
     ['invoice:oct', 'invoice:nov'],
+  );
+});
+
+test('an invoice is due on the first due day after it closes', () => {
+  assert.equal(invoiceDueOn('2026-12-18', 25), '2026-12-25');
+  assert.equal(invoiceDueOn('2026-12-28', 5), '2027-01-05');
+  // Same day is not "after": it only gets paid in the next month.
+  assert.equal(invoiceDueOn('2026-12-10', 10), '2027-01-10');
+  // Short months clamp both the closing and the due day.
+  assert.equal(invoiceDueOn('2027-01-31', 31), '2027-02-28');
+  assert.equal(invoiceDueOn('2027-02-28', 31), '2027-03-31');
+  assert.equal(invoiceDueOn('2028-02-20', 30), '2028-02-29');
+});
+
+function closedInvoice(id: string, end: string, patch = {}) {
+  return expense({
+    id,
+    name: 'Fatura do cartão Nubank',
+    amount: 300,
+    frequency: 'unica',
+    cardId: 'c1',
+    isInvoice: true,
+    billingPeriodEnd: end,
+    dueDay: undefined,
+    startsAt: undefined,
+    ...patch,
+  });
+}
+
+test('with a due day the forecast sits on the day the invoice is paid', () => {
+  const cards = [
+    card({ committed: 638.4, dueDay: 25, lastInvoicedOn: '2026-11-18' }),
+  ];
+  const [event, ...rest] = build({ cards });
+  assert.equal(rest.length, 0);
+  assert.equal(event?.day, '2026-12-25');
+  assert.equal(event?.amount, 638.4);
+  assert.equal(event?.status, 'pending');
+  assert.equal(event?.detail, 'Vence neste dia · fecha em 18/12');
+  assert.equal(event?.action, null);
+});
+
+test('a forecast that closes this month and is due in the next moves there', () => {
+  const source = {
+    // Charged on day 10: one per cycle after the open one.
+    expenses: [
+      expense({ cardId: 'c1', dueDay: 10, startsAt: '2026-01-10', amount: 70 }),
+    ],
+    cards: [card({ closingDay: 28, dueDay: 5, committed: 40 })],
+  };
+  const invoices = (month: string) =>
+    build(source, month)
+      .filter((event) => event.id.startsWith('closing:'))
+      .map((event) => [event.day, event.amount, event.detail]);
+  assert.deepEqual(invoices('2026-12'), []);
+  assert.deepEqual(invoices('2027-01'), [
+    ['2027-01-05', 40, 'Vence neste dia · fecha em 28/12'],
+  ]);
+  assert.deepEqual(invoices('2027-02'), [
+    ['2027-02-05', 70, 'Vence neste dia · fecha em 28/01'],
+  ]);
+});
+
+test('a scheduled closing change never puts two invoices on one due day', () => {
+  const source = {
+    expenses: [
+      expense({ cardId: 'c1', dueDay: 2, startsAt: '2026-01-02', amount: 70 }),
+    ],
+    cards: [
+      card({ closingDay: 28, pendingClosingDay: 5, dueDay: 10, committed: 40 }),
+    ],
+  };
+  const invoices = (month: string) =>
+    build(source, month)
+      .filter((event) => event.id.startsWith('closing:'))
+      .map((event) => [event.day, event.amount]);
+  assert.deepEqual(invoices('2027-01'), [['2027-01-10', 40]]);
+  // The backend keeps the first adjusted cycle at 28 days or more.
+  assert.deepEqual(invoices('2027-02'), [['2027-02-10', 140]]);
+  assert.deepEqual(invoices('2027-03'), [['2027-03-10', 70]]);
+});
+
+test('a longer first cycle after a closing change keeps the month-end invoice', () => {
+  const source = {
+    expenses: [
+      expense({ cardId: 'c1', dueDay: 15, startsAt: '2026-01-15', amount: 70 }),
+    ],
+    cards: [
+      card({ closingDay: 1, pendingClosingDay: 30, dueDay: 8, committed: 40 }),
+    ],
+  };
+  // Closes on 01/01 and, 29 days later, on 30/01.
+  assert.deepEqual(
+    ['2027-01', '2027-02', '2027-03'].map((month) =>
+      build(source, month)
+        .filter((event) => event.id.startsWith('closing:'))
+        .map((event) => [event.id, event.day, event.amount]),
+    ),
+    [
+      [['closing:c1:2027-01-01', '2027-01-08', 40]],
+      [['closing:c1:2027-01-30', '2027-02-08', 70]],
+      [['closing:c1:2027-02-28', '2027-03-08', 70]],
+    ],
+  );
+});
+
+test('a closing day that just changed forecasts no cycle under 28 days', () => {
+  // Closed on 10/12 with the old day; the new day 17 only counts from 07/01.
+  const source = {
+    expenses: [closedInvoice('inv', '2026-12-10')],
+    cards: [
+      card({
+        closingDay: 17,
+        dueDay: 28,
+        committed: 40,
+        lastInvoicedOn: '2026-12-10',
+      }),
+    ],
+  };
+  assert.deepEqual(
+    build(source).map((event) => [event.id, event.day]),
+    [['invoice:inv', '2026-12-28']],
+  );
+  assert.deepEqual(
+    build(source, '2027-01').map((event) => [event.id, event.day]),
+    [['closing:c1:2027-01-17', '2027-01-28']],
+  );
+});
+
+test('over 14 months every closing shows up exactly once', () => {
+  const months = Array.from({ length: 14 }, (_, index) =>
+    addMonths('2026-06', index),
+  );
+  const charges = [2, 9, 16, 23].map((dueDay) =>
+    expense({ id: `e${dueDay}`, cardId: 'c1', dueDay, startsAt: '2026-01-02' }),
+  );
+  for (const closingDay of [1, 5, 14, 15, 28, 29, 30, 31]) {
+    for (const dueDay of [undefined, 1, 5, 13, 14, 15, 28, 29, 30, 31]) {
+      const closings = months.map((month) => dayInMonth(month, closingDay));
+      const closed = closings.filter((day) => day < TODAY);
+      const source = {
+        expenses: [...charges, ...closed.map((day) => closedInvoice(day, day))],
+        cards: [
+          card({
+            closingDay,
+            dueDay,
+            committed: 40,
+            lastInvoicedOn: closed.at(-1),
+          }),
+        ],
+      };
+      const shown = [
+        ...overdueInvoices(source.expenses, TODAY, source.cards),
+        // Two extra months: the last closings are due later.
+        ...Array.from({ length: 10 }, (_, index) => addMonths(MONTH, index))
+          .flatMap((month) => build(source, month))
+          .filter((event) => /^(invoice|closing):/.test(event.id)),
+      ].map((event) => ({ closing: event.id.slice(-10), day: event.day }));
+
+      const label = `closing ${closingDay}, due ${dueDay}`;
+      assert.deepEqual(
+        shown
+          .map((event) => event.closing)
+          .filter((closing) => closing <= closings.at(-1)!)
+          .sort(),
+        closings,
+        label,
+      );
+      for (const { closing, day } of shown) {
+        if (dueDay === undefined) assert.equal(day, closing, label);
+        else {
+          assert.ok(day > closing, label);
+          assert.equal(day, dayInMonth(day.slice(0, 7), dueDay), label);
+        }
+      }
+    }
+  }
+});
+
+test('an unpaid invoice waits on its due day and says when it was missed', () => {
+  const cards = [card({ closingDay: 28, dueDay: 20 })];
+  const expenses = [closedInvoice('inv', '2026-11-28')];
+  assert.deepEqual(build({ expenses, cards }, '2026-11'), []);
+
+  const [ahead, ...rest] = build({ expenses, cards });
+  assert.equal(rest.length, 0);
+  assert.equal(ahead?.day, '2026-12-20');
+  assert.equal(ahead?.detail, 'Fechou em 28/11/2026');
+  assert.equal(ahead?.note?.text, 'Falta pagar');
+  assert.equal(ahead?.action?.kind, 'pay');
+  assert.deepEqual(overdueInvoices(expenses, TODAY, cards), []);
+
+  const onDueDay = build({ expenses, cards }, MONTH, '2026-12-20');
+  assert.equal(onDueDay[0]?.note?.text, 'Falta pagar');
+
+  const late = build({ expenses, cards }, MONTH, '2026-12-21');
+  assert.equal(late[0]?.day, '2026-12-20');
+  assert.equal(late[0]?.note?.text, 'Venceu em 20/12; falta pagar');
+  assert.equal(late[0]?.status, 'pending');
+});
+
+test('each unpaid invoice is either in the grid or in the overdue list', () => {
+  const cards = [card({ closingDay: 28, dueDay: 5 })];
+  const expenses = [
+    closedInvoice('sep', '2026-09-28'),
+    closedInvoice('oct', '2026-10-28'),
+    closedInvoice('nov', '2026-11-28'),
+  ];
+  const overdue = overdueInvoices(expenses, TODAY, cards);
+  assert.deepEqual(
+    overdue.map((event) => [event.id, event.day, event.detail]),
+    [
+      [
+        'invoice:sep',
+        '2026-10-05',
+        'Fechou em 28/09/2026, venceu em 05/10/2026',
+      ],
+      [
+        'invoice:oct',
+        '2026-11-05',
+        'Fechou em 28/10/2026, venceu em 05/11/2026',
+      ],
+    ],
+  );
+  assert.deepEqual(
+    build({ expenses, cards }).map((event) => [event.id, event.day]),
+    [['invoice:nov', '2026-12-05']],
+  );
+
+  // Without the card (archived), the closing day is all there is to go by.
+  const noCard = overdueInvoices(expenses, TODAY, []);
+  assert.deepEqual(
+    noCard.map((event) => event.id),
+    ['invoice:sep', 'invoice:oct', 'invoice:nov'],
+  );
+  assert.equal(noCard[2]?.detail, 'Fechou em 28/11/2026');
+  assert.deepEqual(build({ expenses }), []);
+});
+
+test('a paid invoice stays on the day it was paid, whatever the due day', () => {
+  const cards = [card({ closingDay: 28, dueDay: 5 })];
+  const paid = closedInvoice('inv', '2026-11-28', {
+    payments: [
+      { month: '2026-11', amount: 300, paidAt: '2026-12-02T15:00:00.000Z' },
+    ],
+  });
+  const events = build({ expenses: [paid], cards });
+  assert.deepEqual(
+    events.map((event) => [event.day, event.status, event.note?.text]),
+    [['2026-12-02', 'done', 'Paga neste dia']],
+  );
+  assert.deepEqual(overdueInvoices([paid], TODAY, cards), []);
+});
+
+test('a closed cycle and the open one are due once each', () => {
+  const events = build({
+    expenses: [closedInvoice('inv', '2026-12-10')],
+    cards: [
+      card({
+        closingDay: 10,
+        dueDay: 17,
+        committed: 40,
+        lastInvoicedOn: '2026-12-10',
+      }),
+    ],
+  });
+  assert.deepEqual(
+    events.map((event) => [event.id, event.day]),
+    [['invoice:inv', '2026-12-17']],
   );
 });
 

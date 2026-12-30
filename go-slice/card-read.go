@@ -28,6 +28,7 @@ type cardReadRecord struct {
 	Limit                  *money
 	ClosingDay             int32
 	PendingClosingDay      *int32
+	DueDay                 *int32
 	ArchivedAt             *time.Time
 	ExpiresAt              *time.Time
 	LastInvoicedOn         *time.Time
@@ -85,6 +86,7 @@ type cardReadProjection struct {
 	Limit                *money             `json:"limit"`
 	ClosingDay           int32              `json:"closingDay"`
 	PendingClosingDay    *int32             `json:"pendingClosingDay"`
+	DueDay               *int32             `json:"dueDay"`
 	ArchivedAt           *string            `json:"archivedAt"`
 	ExpiresAt            *string            `json:"expiresAt"`
 	LastInvoicedOn       *string            `json:"lastInvoicedOn"`
@@ -177,7 +179,7 @@ func queryCardReadRecords(ctx context.Context, queryer cardReadQueryer, userID s
 		var card cardReadRecord
 		var limit, archivedAt, expiresAt, lastInvoicedOn, lastProcessedAt, minimumNextClosingOn pgtype.Text
 		var closingDay int32
-		var pendingClosingDay pgtype.Int4
+		var pendingClosingDay, dueDay pgtype.Int4
 		var createdAt, updatedAt pgtype.Text
 		if err := rows.Scan(
 			&card.ID,
@@ -185,6 +187,7 @@ func queryCardReadRecords(ctx context.Context, queryer cardReadQueryer, userID s
 			&limit,
 			&closingDay,
 			&pendingClosingDay,
+			&dueDay,
 			&archivedAt,
 			&expiresAt,
 			&lastInvoicedOn,
@@ -199,6 +202,10 @@ func queryCardReadRecords(ctx context.Context, queryer cardReadQueryer, userID s
 		if pendingClosingDay.Valid {
 			value := pendingClosingDay.Int32
 			card.PendingClosingDay = &value
+		}
+		if dueDay.Valid {
+			value := dueDay.Int32
+			card.DueDay = &value
 		}
 		if limit.Valid {
 			value, err := parseMoney(limit.String)
@@ -539,6 +546,7 @@ func serializeCardAt(card cardReadRecord, committed money, asOf time.Time) (card
 	return cardReadProjection{
 		ID: card.ID, Name: card.Name, Limit: card.Limit, ClosingDay: card.ClosingDay,
 		PendingClosingDay:    card.PendingClosingDay,
+		DueDay:               card.DueDay,
 		ArchivedAt:           cardReadFormatNullableTimestamp(card.ArchivedAt),
 		ExpiresAt:            cardReadFormatNullableTimestamp(card.ExpiresAt),
 		LastInvoicedOn:       cardReadFormatNullableTimestamp(card.LastInvoicedOn),
@@ -970,6 +978,7 @@ const cardReadListQuery = `
 		c."limit"::text,
 		c."closingDay",
 		c."pendingClosingDay",
+		c."dueDay",
 		to_char(c."archivedAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
 		to_char(c."expiresAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
 		to_char(c."lastInvoicedOn", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),

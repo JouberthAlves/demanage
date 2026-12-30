@@ -57,7 +57,7 @@ export function useCalendarMonth(month: MonthKey, today: DayKey) {
     );
     const overdue =
       month === today.slice(0, 7)
-        ? overdueInvoices(history.data.expenses, today)
+        ? overdueInvoices(history.data.expenses, today, cards.data)
         : NO_EVENTS;
     const summary = summarizeEvents(events, month < today.slice(0, 7));
     const overdueCents = overdue.reduce(

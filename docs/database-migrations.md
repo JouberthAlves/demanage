@@ -101,6 +101,22 @@ compatível do PGlite (WASM), servido por protocolo de rede:
 O PGlite não é o PostgreSQL 18 de produção. Os testes de integração (`*.itest.ts`) e a
 execução real em PostgreSQL 18 continuam pendentes até a próxima execução da CI.
 
+## Migration `20261230210000_card_due_day`
+
+Adiciona `Card.dueDay`, o dia do mês em que a fatura do cartão é paga (SQL escrito à mão):
+
+- Coluna `INTEGER` opcional, sem valor padrão. Cartões existentes ficam com `NULL` e
+  continuam como antes: o app só conhece o dia de fechamento.
+- `CHECK` `Card_dueDay_check`: `NULL` ou entre 1 e 31. A API já valida esse intervalo.
+  Usa `>=` e `<=` porque o gate de SQL do deploy (`ops/cd/SQL-GATE.md`) não aceita `BETWEEN`.
+- Só acrescenta: não altera nem apaga dados e não precisa de verificação prévia. Não muda
+  a geração de faturas, que depende apenas do fechamento.
+- A API (Express e Go) lê a coluna. Aplique a migration antes de subir a fatia em Go, ou
+  `GET /cards` falha por coluna inexistente.
+
+Verificado sem banco: `prisma validate`, `prisma generate` e o gate de SQL do deploy. O
+`migrate deploy`, o drift gate e os testes de integração ficam para a CI.
+
 ## DEM-01: ensaio pequeno de compatibilidade de rollback
 
 O teste `ops/cd/tests/test_rollback_postgres.py` usa somente um container

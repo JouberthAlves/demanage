@@ -227,6 +227,7 @@ test('card API serialization exposes the last billing processing timestamp', () 
     limit: 100 as unknown as Card['limit'],
     closingDay: 5,
     pendingClosingDay: null,
+    dueDay: 25,
     archivedAt: null,
     expiresAt: null,
     lastInvoicedOn: at('2026-09-05'),
@@ -235,6 +236,7 @@ test('card API serialization exposes the last billing processing timestamp', () 
     updatedAt: processedAt,
   } as Card);
   assert.equal(serialized.lastBillingProcessedAt, processedAt);
+  assert.equal(serialized.dueDay, 25);
 });
 
 test('card API serialization exposes committed and available (null without a limit)', () => {

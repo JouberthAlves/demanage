@@ -41,6 +41,7 @@ type FormState = {
   limit: string;
   noLimit: boolean;
   closingDay: string;
+  dueDay: string;
   expiresAt: string;
 };
 
@@ -49,6 +50,7 @@ const emptyForm: FormState = {
   limit: '',
   noLimit: false,
   closingDay: '',
+  dueDay: '',
   expiresAt: '',
 };
 
@@ -60,6 +62,7 @@ function initialForm(card: Card | null): FormState {
     limit: card.limit != null ? formatBrlInputValue(card.limit) : '',
     noLimit: card.limit == null,
     closingDay: card.closingDay ? String(card.closingDay).padStart(2, '0') : '',
+    dueDay: card.dueDay ? String(card.dueDay).padStart(2, '0') : '',
     expiresAt: formatCardExpiry(card.expiresAt),
   };
 }
@@ -140,6 +143,12 @@ function CardForm({ card, onDone }: CardFormProps) {
     }
     const closingDay = Number(closingNormalized);
 
+    const dueNormalized = normalizeClosingDayInput(form.dueDay);
+    if (form.dueDay && !dueNormalized) {
+      toast.error('Informe um dia de vencimento entre 01 e 31 ou deixe vazio');
+      return;
+    }
+
     const parsedLimit = form.noLimit ? null : parseCurrencyInput(form.limit);
     if (!form.noLimit && (!parsedLimit || parsedLimit <= 0)) {
       toast.error('Informe um limite válido');
@@ -154,6 +163,7 @@ function CardForm({ card, onDone }: CardFormProps) {
       name: form.name.trim().slice(0, 100),
       limit: parsedLimit,
       closingDay: closingDayChanged ? closingDay : undefined,
+      dueDay: dueNormalized ? Number(dueNormalized) : null,
       expiresAt,
     };
 
@@ -183,7 +193,7 @@ function CardForm({ card, onDone }: CardFormProps) {
       <DialogHeader>
         <DialogTitle>{card ? 'Editar cartão' : 'Novo cartão'}</DialogTitle>
         <DialogDescription>
-          Fechamento da fatura e validade do cartão (MM/AA).
+          Fechamento e vencimento da fatura e validade do cartão.
         </DialogDescription>
       </DialogHeader>
 
@@ -201,7 +211,7 @@ function CardForm({ card, onDone }: CardFormProps) {
             }
             placeholder='Ex: Nubank'
             maxLength={100}
-            className='rounded-lg'
+            className='rounded-lg max-md:h-11'
           />
         </div>
 
@@ -238,7 +248,7 @@ function CardForm({ card, onDone }: CardFormProps) {
               }))
             }
             disabled={form.noLimit}
-            className='rounded-lg'
+            className='rounded-lg max-md:h-11'
           />
           {form.noLimit ? (
             <p className='text-xs text-muted-foreground'>
@@ -247,7 +257,7 @@ function CardForm({ card, onDone }: CardFormProps) {
           ) : null}
         </div>
 
-        <div className='grid grid-cols-2 gap-3'>
+        <div className='grid grid-cols-2 items-end gap-x-3 gap-y-2'>
           <div className='flex flex-col gap-2'>
             <Label htmlFor='card-closing'>Fechamento (obrigatório)</Label>
             <Input
@@ -268,32 +278,66 @@ function CardForm({ card, onDone }: CardFormProps) {
                 }))
               }
               placeholder='05'
-              className='rounded-lg'
+              className='rounded-lg max-md:h-11'
             />
           </div>
           <div className='flex flex-col gap-2'>
-            <Label htmlFor='card-expiry'>Validade</Label>
+            <Label htmlFor='card-due'>Vencimento (opcional)</Label>
             <Input
-              id='card-expiry'
+              id='card-due'
               inputMode='numeric'
-              value={form.expiresAt}
-              onChange={(event) => {
-                const { value } = applyCardExpiryInput(event.target.value);
-                setForm((current) => ({ ...current, expiresAt: value }));
-                setExpiryError(null);
-              }}
-              onBlur={() => setExpiryError(cardExpiryError(form.expiresAt))}
-              aria-invalid={expiryError ? true : undefined}
-              aria-describedby={expiryError ? 'card-expiry-error' : undefined}
-              placeholder='MM/AA'
-              className='rounded-lg'
+              maxLength={2}
+              value={form.dueDay}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  dueDay: maskClosingDayInput(event.target.value),
+                }))
+              }
+              onBlur={() =>
+                setForm((current) => ({
+                  ...current,
+                  // Keep an invalid "0": erased here, saving would clear the due day.
+                  dueDay:
+                    normalizeClosingDayInput(current.dueDay) || current.dueDay,
+                }))
+              }
+              aria-describedby='card-due-hint'
+              placeholder='12'
+              className='rounded-lg max-md:h-11'
             />
-            {expiryError ? (
-              <p id='card-expiry-error' className='text-xs text-destructive'>
-                {expiryError}
-              </p>
-            ) : null}
           </div>
+          <p
+            id='card-due-hint'
+            className='col-span-2 text-xs text-muted-foreground'
+          >
+            Vencimento é o dia em que você paga a fatura. É nele que ela aparece
+            no calendário.
+          </p>
+        </div>
+
+        <div className='flex flex-col gap-2'>
+          <Label htmlFor='card-expiry'>Validade</Label>
+          <Input
+            id='card-expiry'
+            inputMode='numeric'
+            value={form.expiresAt}
+            onChange={(event) => {
+              const { value } = applyCardExpiryInput(event.target.value);
+              setForm((current) => ({ ...current, expiresAt: value }));
+              setExpiryError(null);
+            }}
+            onBlur={() => setExpiryError(cardExpiryError(form.expiresAt))}
+            aria-invalid={expiryError ? true : undefined}
+            aria-describedby={expiryError ? 'card-expiry-error' : undefined}
+            placeholder='MM/AA'
+            className='rounded-lg max-md:h-11'
+          />
+          {expiryError ? (
+            <p id='card-expiry-error' className='text-xs text-destructive'>
+              {expiryError}
+            </p>
+          ) : null}
         </div>
 
         {card ? (
@@ -316,13 +360,17 @@ function CardForm({ card, onDone }: CardFormProps) {
           <Button
             type='button'
             variant='outline'
-            className='rounded-lg'
+            className='rounded-lg max-md:h-11'
             onClick={() => onDone()}
             disabled={submitting}
           >
             Cancelar
           </Button>
-          <Button type='submit' className='rounded-lg' disabled={submitting}>
+          <Button
+            type='submit'
+            className='rounded-lg max-md:h-11'
+            disabled={submitting}
+          >
             {submitting ? <Spinner data-icon='inline-start' /> : null}
             Salvar
           </Button>

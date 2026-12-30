@@ -9,8 +9,8 @@ generator client {
 // prisma/migrations (keep this file and those migrations in sync):
 //   - ExpenseSplit: partial unique index for rows without a card (pix),
 //     because @@unique([expenseId, kind, cardId]) ignores NULL cardId.
-//   - Card.closingDay / Card.pendingClosingDay, Entry.receiveDay,
-//     PiggyBank.autoDebitDay: CHECK constraints restricting values to 1..31.
+//   - Card.closingDay / Card.pendingClosingDay / Card.dueDay,
+//     Entry.receiveDay, PiggyBank.autoDebitDay: CHECK constraints restricting values to 1..31.
 // `prisma migrate diff` (CI drift gate) compares migrations against this
 // file; those objects are created by migrations and must not be removed here.
 datasource db {
@@ -162,6 +162,7 @@ model Card {
   pendingClosingDay      Int?
   pendingClosingDaySetAt DateTime?
   minimumNextClosingOn   DateTime?
+  dueDay                 Int?
   archivedAt             DateTime?
   expiresAt              DateTime?
   lastInvoicedOn         DateTime?

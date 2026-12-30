@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -40,9 +41,23 @@ func TestCardReadSerializationMatchesExpressFieldsAndUsesInjectedTime(t *testing
 	if err != nil {
 		t.Fatalf("marshal card projection: %v", err)
 	}
-	want := `{"id":"card-a","name":"Cartão azul","limit":100.00,"closingDay":5,"pendingClosingDay":null,"archivedAt":null,"expiresAt":"2026-06-06T02:59:59.000Z","lastInvoicedOn":"2026-05-05T12:00:00.000Z","lastBillingProcessedAt":null,"createdAt":"2026-05-01T12:00:00.000Z","updatedAt":"2026-05-02T12:00:00.000Z","committed":33.33,"available":66.67,"maxChargesPerCycle":{"unica":1,"mensal":1,"semanal":5},"expired":false}`
+	want := `{"id":"card-a","name":"Cartão azul","limit":100.00,"closingDay":5,"pendingClosingDay":null,"dueDay":null,"archivedAt":null,"expiresAt":"2026-06-06T02:59:59.000Z","lastInvoicedOn":"2026-05-05T12:00:00.000Z","lastBillingProcessedAt":null,"createdAt":"2026-05-01T12:00:00.000Z","updatedAt":"2026-05-02T12:00:00.000Z","committed":33.33,"available":66.67,"maxChargesPerCycle":{"unica":1,"mensal":1,"semanal":5},"expired":false}`
 	if string(encoded) != want {
 		t.Fatalf("card JSON = %s, want %s", encoded, want)
+	}
+
+	card.DueDay = cardReadIntPtr(25)
+	projected, err = serializeCardAt(card, money(3333), now)
+	if err != nil {
+		t.Fatalf("serialize card with due day: %v", err)
+	}
+	encoded, err = json.Marshal(projected)
+	if err != nil {
+		t.Fatalf("marshal card projection with due day: %v", err)
+	}
+	want = strings.Replace(want, `"dueDay":null`, `"dueDay":25`, 1)
+	if string(encoded) != want {
+		t.Fatalf("card JSON with due day = %s, want %s", encoded, want)
 	}
 }
 

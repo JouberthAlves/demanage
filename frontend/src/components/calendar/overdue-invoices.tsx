@@ -11,8 +11,8 @@ type OverdueInvoicesProps = {
 };
 
 /**
- * Closed invoices from earlier months still without a payment. They have no
- * day in the current month, so the grid alone would hide them.
+ * Invoices that were due (or closed, without a due day) in earlier months and
+ * are still unpaid. They have no day in the current month's grid.
  */
 export function OverdueInvoices({
   events,

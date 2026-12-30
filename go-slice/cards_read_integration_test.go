@@ -71,6 +71,9 @@ func TestPostgresCardsReadProjectionIntegration(t *testing.T) {
 	if projected[1].PendingClosingDay == nil || *projected[1].PendingClosingDay != 8 || !projected[1].Expired || projected[1].ArchivedAt != nil {
 		t.Fatalf("active expired card fields = %#v", projected[1])
 	}
+	if projected[0].DueDay != nil || projected[1].DueDay == nil || *projected[1].DueDay != 25 {
+		t.Fatalf("invoice due day = %#v, %#v", projected[0].DueDay, projected[1].DueDay)
+	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatalf("rollback isolated projection fixture: %v", err)
 	}

@@ -3,6 +3,7 @@ import {
   INCOME_FREQUENCY_LABELS,
 } from '@/data/labels';
 import {
+  addDays,
   addMonths,
   type DayKey,
   dayKeyOf,
@@ -119,12 +120,41 @@ function scheduleStatus(day: DayKey, today: DayKey): CalendarEventStatus {
   return day.slice(0, 7) === today.slice(0, 7) ? 'done' : 'unrecorded';
 }
 
+/** "2026-12-05" -> "05/12" */
+function shortDay(day: DayKey) {
+  return `${day.slice(8)}/${day.slice(5, 7)}`;
+}
+
+/** Day a card invoice is paid: the first `dueDay` after it closes. */
+export function invoiceDueOn(closedOn: DayKey, dueDay: number): DayKey {
+  const month = closedOn.slice(0, 7);
+  const sameMonth = dayInMonth(month, dueDay);
+  return sameMonth > closedOn
+    ? sameMonth
+    : dayInMonth(addMonths(month, 1), dueDay);
+}
+
+/**
+ * When a closed invoice closed and is due. `dueOn` is null when the card has
+ * no due day or is gone (archived): only the closing day is known then.
+ */
+function invoiceDays(expense: RecurringExpense, cards: Card[]) {
+  const closedOn =
+    expense.billingPeriodEnd?.slice(0, 10) ?? expense.registeredAt;
+  const dueDay = cards.find((card) => card.id === expense.cardId)?.dueDay;
+  return {
+    closedOn,
+    dueOn: closedOn && dueDay ? invoiceDueOn(closedOn, dueDay) : null,
+  };
+}
+
 function invoiceEvents(
   expense: RecurringExpense,
   month: MonthKey,
+  today: DayKey,
+  cards: Card[],
 ): CalendarEvent[] {
-  const closedOn =
-    expense.billingPeriodEnd?.slice(0, 10) ?? expense.registeredAt;
+  const { closedOn, dueOn } = invoiceDays(expense, cards);
   const base = {
     name: expense.name,
     direction: 'out' as const,
@@ -152,16 +182,23 @@ function invoiceEvents(
     });
   }
 
-  if (expense.archivedAt || closedOn?.slice(0, 7) !== month) return [];
+  const day = dueOn ?? closedOn;
+  if (expense.archivedAt || day?.slice(0, 7) !== month) return [];
   return [
     {
       ...base,
       id: `invoice:${expense.id}`,
-      day: closedOn,
+      day,
       amount: expense.amount,
       cash: expense.amount,
       status: 'pending',
-      note: { tone: 'warn', text: 'Falta pagar' },
+      note: {
+        tone: 'warn',
+        text:
+          dueOn && dueOn < today
+            ? `Venceu em ${shortDay(dueOn)}; falta pagar`
+            : 'Falta pagar',
+      },
       action: { kind: 'pay', expense },
     },
   ];
@@ -485,8 +522,15 @@ function cardChargesBetween(
 }
 
 /**
- * Invoices that have not closed yet. The open cycle uses the amount computed
- * by the backend; later cycles add up the recurring charges already on file.
+ * No billing cycle is shorter than this: February sets it for a fixed closing
+ * day and the backend enforces it after a closing-day change.
+ */
+const MIN_CYCLE_DAYS = 28;
+
+/**
+ * Invoices that have not closed yet, on the day they are paid (the closing day
+ * when the card has no due day). The open cycle uses the amount computed by the
+ * backend; later cycles add up the recurring charges already on file.
  */
 function upcomingInvoiceEvents(
   card: Card,
@@ -495,12 +539,17 @@ function upcomingInvoiceEvents(
   today: DayKey,
 ): CalendarEvent[] {
   if (!card.closingDay || month < today.slice(0, 7)) return [];
-  const lastInvoiced = card.lastInvoicedOn?.slice(0, 10) ?? '';
   const last = lastDayOfMonth(month);
+  const lastInvoiced = card.lastInvoicedOn?.slice(0, 10);
+  // Without the minimum, a card whose closing day just changed would forecast
+  // a cycle that never closes, on the due day of an invoice already there.
+  const earliestOpen = lastInvoiced
+    ? addDays(lastInvoiced, card.dueDay ? MIN_CYCLE_DAYS : 1)
+    : today;
 
   let cursor = today.slice(0, 7);
   let closing = dayInMonth(cursor, card.closingDay);
-  while (closing < today || closing <= lastInvoiced) {
+  while (closing < today || closing < earliestOpen) {
     cursor = addMonths(cursor, 1);
     closing = dayInMonth(cursor, card.closingDay);
   }
@@ -508,7 +557,8 @@ function upcomingInvoiceEvents(
   const events: CalendarEvent[] = [];
   let previous: DayKey | null = null;
   while (closing <= last) {
-    if (closing.slice(0, 7) === month) {
+    const day = card.dueDay ? invoiceDueOn(closing, card.dueDay) : closing;
+    if (day.slice(0, 7) === month) {
       const amount =
         previous === null
           ? card.committed
@@ -516,22 +566,31 @@ function upcomingInvoiceEvents(
       if (amount > 0) {
         events.push({
           id: `closing:${card.id}:${closing}`,
-          day: closing,
+          day,
           name: `Fatura do cartão ${card.name}`,
           direction: 'out',
           amount,
           cash: amount,
           status: 'pending',
-          detail: 'Fecha neste dia',
+          detail: card.dueDay
+            ? `Vence neste dia · fecha em ${shortDay(closing)}`
+            : 'Fecha neste dia',
           note: { tone: 'muted', text: 'Valor previsto até o fechamento' },
           action: null,
         });
       }
     }
-    previous = closing;
-    cursor = addMonths(cursor, 1);
     // A requested closing-day change takes effect after the open cycle.
-    closing = dayInMonth(cursor, card.pendingClosingDay ?? card.closingDay);
+    const closingDay = card.pendingClosingDay ?? card.closingDay;
+    const earliest: DayKey = card.dueDay
+      ? addDays(closing, MIN_CYCLE_DAYS)
+      : `${addMonths(cursor, 1)}-01`;
+    previous = closing;
+    closing = dayInMonth(cursor, closingDay);
+    while (closing < earliest) {
+      cursor = addMonths(cursor, 1);
+      closing = dayInMonth(cursor, closingDay);
+    }
   }
   return events;
 }
@@ -650,7 +709,7 @@ export function buildCalendarEvents(
         : recurringIncomeEvents(income, month, today),
     ),
     ...source.expenses.flatMap((expense) => {
-      if (expense.isInvoice) return invoiceEvents(expense, month);
+      if (expense.isInvoice) return invoiceEvents(expense, month, today, cards);
       return expense.frequency === 'unica'
         ? oneOffExpenseEvents(expense, month, today, cards)
         : recurringExpenseEvents(expense, month, today, cards);
@@ -672,21 +731,30 @@ export function buildCalendarEvents(
   );
 }
 
-/** Closed invoices from earlier months that nobody marked as paid. */
+/**
+ * Unpaid invoices whose day (due day, or closing day without one) is in an
+ * earlier month. The others already have a day in the grid from now on.
+ */
 export function overdueInvoices(
   expenses: RecurringExpense[],
   today: DayKey,
+  cards: Card[],
 ): CalendarEvent[] {
   const currentMonth = today.slice(0, 7);
   return expenses
     .filter((expense) => expense.isInvoice && !expense.payments?.length)
     .flatMap((expense) => {
-      const closedOn =
-        expense.billingPeriodEnd?.slice(0, 7) ??
-        expense.registeredAt?.slice(0, 7);
-      return closedOn && closedOn < currentMonth
-        ? invoiceEvents(expense, closedOn)
-        : [];
+      const { closedOn, dueOn } = invoiceDays(expense, cards);
+      const month = (dueOn ?? closedOn)?.slice(0, 7);
+      if (!month || month >= currentMonth) return [];
+      return invoiceEvents(expense, month, today, cards).map((event) =>
+        dueOn
+          ? {
+              ...event,
+              detail: `${event.detail}, venceu em ${formatDayKeyBr(dueOn)}`,
+            }
+          : event,
+      );
     })
     .sort((a, b) => a.day.localeCompare(b.day));
 }

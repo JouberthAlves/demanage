@@ -25,6 +25,7 @@ function historicalCommitmentDb(options: { invalidSnapshot?: boolean } = {}) {
     closingDay: 20,
     pendingClosingDay: null,
     pendingClosingDaySetAt: null,
+    dueDay: null,
     createdAt: at('2026-01-01'),
     updatedAt: at('2026-01-01'),
     archivedAt: null,
@@ -115,7 +116,7 @@ test('P2: a weekly edit must reserve January history plus three February charges
   const card: Card = {
     id: 'card-500', userId: 'user-1', name: 'Limite R$500',
     limit: new Prisma.Decimal(500), closingDay: 20,
-    pendingClosingDay: null, pendingClosingDaySetAt: null,
+    pendingClosingDay: null, pendingClosingDaySetAt: null, dueDay: null,
     createdAt: at('2026-01-01'), updatedAt: asOf,
     archivedAt: null, expiresAt: null,
     lastInvoicedOn: at('2026-01-20'), lastBillingProcessedAt: at('2026-01-21'),
@@ -182,7 +183,7 @@ test('P2: a moved split still validates historical obligations on the old card',
   const asOf = at('2026-02-06');
   const card = (id: string): Card => ({
     id, userId: 'user-1', name: id, limit: new Prisma.Decimal(500),
-    closingDay: 20, pendingClosingDay: null, pendingClosingDaySetAt: null,
+    closingDay: 20, pendingClosingDay: null, pendingClosingDaySetAt: null, dueDay: null,
     minimumNextClosingOn: null, archivedAt: null, expiresAt: null,
     lastInvoicedOn: at('2026-01-20'), lastBillingProcessedAt: at('2026-01-21'),
     createdAt: at('2026-01-01'), updatedAt: asOf,
@@ -212,7 +213,7 @@ test('P2: schedule-only monthly-to-weekly edit exposes a hidden historical card 
   const asOf = at('2026-02-06');
   const card: Card = {
     id: 'card', userId: 'user', name: 'Card R$500', limit: new Prisma.Decimal(500),
-    closingDay: 20, pendingClosingDay: null, pendingClosingDaySetAt: null,
+    closingDay: 20, pendingClosingDay: null, pendingClosingDaySetAt: null, dueDay: null,
     minimumNextClosingOn: null, archivedAt: null, expiresAt: null,
     lastInvoicedOn: at('2026-01-20'), lastBillingProcessedAt: at('2026-01-21'),
     createdAt: at('2026-01-01'), updatedAt: asOf,
@@ -248,7 +249,7 @@ test('prospective projection ignores unrelated already-overdrawn cards for PIX-o
   const card: Card = {
     id: 'unrelated', userId: 'user', name: 'Already overdrawn',
     limit: new Prisma.Decimal(100), closingDay: 20,
-    pendingClosingDay: null, pendingClosingDaySetAt: null,
+    pendingClosingDay: null, pendingClosingDaySetAt: null, dueDay: null,
     minimumNextClosingOn: null, archivedAt: null, expiresAt: null,
     lastInvoicedOn: at('2026-01-20'), lastBillingProcessedAt: at('2026-01-21'),
     createdAt: at('2026-01-01'), updatedAt: asOf,

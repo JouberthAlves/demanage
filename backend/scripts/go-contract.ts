@@ -96,6 +96,7 @@ async function seedFinancialFixtures() {
         name: 'Azul',
         limit: 2000,
         closingDay: 10,
+        dueDay: 17,
         lastBillingProcessedAt: null,
         minimumNextClosingOn: null,
         lastInvoicedOn: new Date('2026-10-10T12:00:00.000Z'),
@@ -907,6 +908,8 @@ async function runContract() {
   assert.equal(blueCard.committed, 753.08);
   assert.equal(blueCard.available, 1246.92);
   assert.equal(blueCard.expired, true);
+  assert.equal(blueCard.dueDay, 17);
+  assert.equal(ownerACardRows[0].dueDay, null);
   assert.equal(ownerACardRows[0].committed, 246.91);
   assert.equal(ownerACardRows[0].available, null);
   assert.deepEqual(

@@ -20,12 +20,14 @@ import { parseOptionalCardLimit } from '@/lib/validate';
 
 const CLOSING_DAY_INVALID = 'Fechamento inválido. Use um dia entre 01 e 31';
 const CLOSING_DAY_REQUIRED = 'Informe o dia de fechamento do cartão (01-31)';
+const DUE_DAY_INVALID = 'Vencimento inválido. Use um dia entre 01 e 31';
 const NOT_FOUND_MESSAGE = 'Cartão não encontrado';
 
 export type CreateCardInput = {
   name: string;
   limit: number | null;
   closingDay: number;
+  dueDay: number | null;
   expiresAt: Date | null;
 };
 
@@ -33,6 +35,7 @@ export type UpdateCardInput = {
   name?: string;
   limit?: number | null;
   closingDay?: number;
+  dueDay?: number | null;
   expiresAt?: Date | null;
 };
 
@@ -49,8 +52,15 @@ export function parseCreateCard(
   const expiresAt = parseCardExpiry(body.expiresAt) ?? null;
   const closingDay = parseDayOfMonth(body.closingDay, CLOSING_DAY_INVALID);
   if (closingDay == null) throw badRequest(CLOSING_DAY_REQUIRED);
+  const dueDay = parseDayOfMonth(body.dueDay, DUE_DAY_INVALID) ?? null;
 
-  return { name, limit: parseLimit(body.limit) ?? null, closingDay, expiresAt };
+  return {
+    name,
+    limit: parseLimit(body.limit) ?? null,
+    closingDay,
+    dueDay,
+    expiresAt,
+  };
 }
 
 export function parseUpdateCard(
@@ -63,8 +73,9 @@ export function parseUpdateCard(
   const expiresAt = parseCardExpiry(body.expiresAt);
   const closingDay = parseDayOfMonth(body.closingDay, CLOSING_DAY_INVALID);
   if (closingDay === null) throw badRequest(CLOSING_DAY_REQUIRED);
+  const dueDay = parseDayOfMonth(body.dueDay, DUE_DAY_INVALID);
 
-  return { name, limit: parseLimit(body.limit), closingDay, expiresAt };
+  return { name, limit: parseLimit(body.limit), closingDay, dueDay, expiresAt };
 }
 
 export function listCards(userId: string) {
@@ -107,6 +118,8 @@ export function updateCard(userId: string, id: string, input: UpdateCardInput) {
         ...(input.closingDay !== undefined
           ? { pendingClosingDay, pendingClosingDaySetAt }
           : {}),
+        // Only says when the invoice is paid: no billing cycle depends on it.
+        ...(input.dueDay !== undefined ? { dueDay: input.dueDay } : {}),
         ...(input.expiresAt !== undefined
           ? { expiresAt: input.expiresAt }
           : {}),
