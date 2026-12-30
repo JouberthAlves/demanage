@@ -41,7 +41,7 @@ Espelha o padrão `frontend/` + `backend/` usado em outros apps do autor (ex.: r
 | Bundler | Vite 8 |
 | Estilo | Tailwind 4 + shadcn/Radix |
 | Rotas | React Router 8 |
-| Estado local | Zustand (cache da API, sem `persist`) |
+| Estado local | Zustand (sessão e calendário); dados da API no React Query |
 | Gráficos | Recharts (tema dark neon) |
 | Toasts | sonner |
 | Pacotes | pnpm |
@@ -74,7 +74,8 @@ frontend/src/
     installments/        # progresso das parcelas
     expenses/ income/ profile/
     ui/                  # shadcn (gerado; evitar editar sem necessidade)
-  stores/finance-store.ts
+  hooks/use-*.ts         # dados da API (React Query)
+  stores/                # sessão e calendário (Zustand)
   types/finance.ts
   data/labels.ts
   lib/format.ts
@@ -85,7 +86,7 @@ frontend/src/
 ## Dados (fase atual)
 
 - Auth: `useAuthStore` — nome/salário/notas via `/auth/*` (sem localStorage)
-- Domínio: Entradas/Despesas/Cartões via API; cache em `useFinanceStore` (sem persist)
+- Domínio: Entradas/Despesas/Cartões via API; cache no React Query, um QueryClient por sessão (`App.tsx`)
 - Labels: `data/labels.ts`
 - Boas-vindas usam `user.name` da sessão
 
