@@ -33,6 +33,7 @@ export function ExpenseFiltersBar({
       value={category}
       onValueChange={onCategoryChange}
       selectPlaceholder='Categoria'
+      filterLabel='Filtrar por categoria'
       allLabel='Todas'
       options={options}
     />

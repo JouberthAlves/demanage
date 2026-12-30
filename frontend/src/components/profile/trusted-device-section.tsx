@@ -65,11 +65,9 @@ export function TrustedDeviceSection() {
           <div className='flex-1 space-y-2'>
             <h2 className='text-lg font-medium'>Dispositivos confiáveis</h2>
             <p className='text-sm text-muted-foreground'>
-              Cadastre este navegador confirmando sua senha. O dispositivo recebe
-              um cookie secreto HttpOnly válido por até 30 dias; a senha continua
-              obrigatória. Assim, o bloqueio temporário por tentativas de terceiros
-              contra seu e-mail não impede o acesso neste dispositivo.
-              O código de recuperação offline permanece independente.
+              Se alguém errar sua senha muitas vezes, o login fica bloqueado por
+              um tempo. Num navegador cadastrado aqui você continua entrando,
+              sempre com a sua senha. O cadastro vale por até 30 dias.
             </p>
             <Button type='button' variant='secondary'
               disabled={devices.length >= 5}

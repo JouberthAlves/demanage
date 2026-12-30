@@ -77,7 +77,7 @@ export function PatrimonyHistoryChart({ data }: { data: ChartRow[] }) {
           tickFormatter={formatAxisDate}
         />
         <YAxis
-          width={44}
+          width={62}
           tickLine={false}
           axisLine={false}
           tickMargin={4}

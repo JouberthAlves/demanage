@@ -22,6 +22,8 @@ type ListFiltersProps = {
   value: string;
   onValueChange: (value: string) => void;
   selectPlaceholder: string;
+  /** Accessible name of the select, whose text only shows the choice. */
+  filterLabel: string;
   allLabel: string;
   options: SelectOption[];
 };
@@ -34,6 +36,7 @@ export function ListFilters({
   value,
   onValueChange,
   selectPlaceholder,
+  filterLabel,
   allLabel,
   options,
 }: ListFiltersProps) {
@@ -45,6 +48,7 @@ export function ListFilters({
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder={searchPlaceholder}
+          aria-label={searchPlaceholder}
           className='rounded-lg pl-9'
         />
       </div>
@@ -54,7 +58,10 @@ export function ListFilters({
           if (next) onValueChange(next);
         }}
       >
-        <SelectTrigger className='w-full rounded-lg sm:w-48'>
+        <SelectTrigger
+          aria-label={filterLabel}
+          className='w-full rounded-lg sm:w-48'
+        >
           <SelectValue placeholder={selectPlaceholder} />
         </SelectTrigger>
         <SelectContent>

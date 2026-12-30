@@ -19,7 +19,11 @@ function descendants(node: ReactNode): ReactElement[] {
 }
 
 test('hover over month comparison keeps the plot background unchanged while tooltip remains enabled', () => {
-  const chart = MonthCompareBarChart({ history });
+  const chart = MonthCompareBarChart({
+    history,
+    currentIncome: 0,
+    currentExpense: 0,
+  });
   const tooltip = descendants(chart).find((child) => child.type === Tooltip);
   assert.ok(tooltip, 'A comparação deve continuar exibindo o tooltip de valores');
   assert.equal(

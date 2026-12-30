@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { PageHeader } from '@/components/layout/page-header';
+import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
+import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 
 type Connection = {
@@ -14,7 +16,8 @@ type Connection = {
 
 export function IntegrationsPage() {
   const [connections, setConnections] = useState<Connection[]>([]);
-  const [busyClient, setBusyClient] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<Connection | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -45,27 +48,30 @@ export function IntegrationsPage() {
     return () => { active = false; };
   }, []);
 
-  async function revoke(clientId: string, clientName: string) {
-    if (!window.confirm(`Revogar o acesso de ${clientName}?`)) return;
-    setBusyClient(clientId);
+  async function revoke() {
+    if (!revoking || busy) return;
+    setBusy(true);
     try {
-      await api.post('/oauth/connections/revoke', { clientId });
+      await api.post('/oauth/connections/revoke', {
+        clientId: revoking.clientId,
+      });
       await load();
     } catch {
       setError('Não foi possível revogar o acesso. Tente novamente.');
     } finally {
-      setBusyClient(null);
+      setBusy(false);
+      setRevoking(null);
     }
   }
 
   return (
     <div className='space-y-7'>
       <title>Integrações | deManage</title>
-      <PageHeader title='Integrações' description='Gerencie os aplicativos autorizados a acessar seus dados financeiros.' />
-      <p className='text-sm text-muted-foreground'>A emissão de um token confirma a etapa OAuth no deManage, mas não confirma a instalação no aplicativo externo.</p>
+      <PageHeader title='Integrações' description='Aplicativos que você autorizou a ver ou mudar seus dados financeiros.' />
+      <p className='text-sm text-muted-foreground'>Esta lista mostra o acesso liberado aqui. Ela não confirma a instalação do outro lado, no aplicativo.</p>
       {error && <p role='alert' className='text-sm text-destructive'>{error}</p>}
       {loading ? <p>Carregando integrações…</p> : connections.length === 0 ? (
-        <div className='rounded-xl border border-border p-6 text-sm text-muted-foreground'>Você não possui aplicativos autorizados.</div>
+        <div className='rounded-xl border border-border p-6 text-sm text-muted-foreground'>Nenhum aplicativo conectado à sua conta.</div>
       ) : (
         <ul className='space-y-3'>
           {connections.map((connection) => (
@@ -76,22 +82,33 @@ export function IntegrationsPage() {
                 <p className='text-xs text-muted-foreground'>Permissões: {connection.scopes.join(', ')}</p>
                 <p className='text-xs text-muted-foreground'>
                   {connection.status === 'token_issued'
-                    ? 'Token emitido · conexão OAuth concluída no deManage'
-                    : 'Autorização concedida · aguardando troca do código por token'}
+                    ? 'Acesso liberado aqui no deManage'
+                    : 'Você autorizou, mas o aplicativo ainda não terminou de conectar'}
                 </p>
               </div>
-              <button
-                type='button'
-                disabled={busyClient === connection.clientId}
-                className='rounded-lg border border-destructive px-4 py-2 text-sm text-destructive disabled:opacity-50'
-                onClick={() => void revoke(connection.clientId, connection.clientName)}
+              <Button
+                variant='destructive'
+                disabled={busy}
+                onClick={() => setRevoking(connection)}
               >
-                {busyClient === connection.clientId ? 'Revogando…' : 'Revogar acesso'}
-              </button>
+                Revogar acesso
+              </Button>
             </li>
           ))}
         </ul>
       )}
+
+      <ConfirmDeleteDialog
+        open={revoking !== null}
+        onOpenChange={(open) => {
+          if (!open) setRevoking(null);
+        }}
+        title='Revogar acesso?'
+        description={`${revoking?.clientName ?? 'O aplicativo'} deixa de ver e mudar seus dados. Para usar de novo, será preciso autorizar outra vez.`}
+        confirmLabel='Revogar'
+        pending={busy}
+        onConfirm={revoke}
+      />
     </div>
   );
 }

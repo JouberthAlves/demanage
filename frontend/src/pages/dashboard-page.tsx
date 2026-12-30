@@ -219,11 +219,15 @@ export function DashboardPage() {
           title='Este mês vs mês passado'
           description={
             hasHistory
-              ? 'Comparação entre pagamentos e recebimentos registrados'
+              ? 'Mês atual: valores já no saldo. Mês passado: o que foi registrado.'
               : 'A comparação aparece quando houver registros em um mês anterior'
           }
         >
-          <MonthCompareBarChart history={history} />
+          <MonthCompareBarChart
+            history={history}
+            currentIncome={income}
+            currentExpense={expenses}
+          />
         </SectionPanel>
 
         <SectionPanel

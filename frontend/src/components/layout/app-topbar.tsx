@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router';
-import { LogOut } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { LogOut, Plug, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -51,6 +51,7 @@ export function AppTopbar() {
           <DropdownMenuTrigger asChild>
             <Button
               variant='ghost'
+              aria-label={`Conta de ${displayName}`}
               className='h-9 gap-2 rounded-full border border-border bg-card/40 px-2 pr-3'
             >
               <Avatar className='size-7'>
@@ -76,6 +77,21 @@ export function AppTopbar() {
                 ) : null}
               </div>
             </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem asChild>
+                <Link to='/perfil'>
+                  <UserRound data-icon='inline-start' />
+                  Perfil
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link to='/integracoes'>
+                  <Plug data-icon='inline-start' />
+                  Integrações
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem onClick={() => void handleLogout()}>

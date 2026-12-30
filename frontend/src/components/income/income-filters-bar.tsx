@@ -33,6 +33,7 @@ export function IncomeFiltersBar({
       value={type}
       onValueChange={onTypeChange}
       selectPlaceholder='Tipo'
+      filterLabel='Filtrar por tipo'
       allLabel='Todos'
       options={options}
     />

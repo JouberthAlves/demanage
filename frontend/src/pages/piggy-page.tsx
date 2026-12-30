@@ -299,7 +299,7 @@ export function PiggyPage() {
 
                   {historyBankId === bank.id ? (
                     <div className='rounded-xl border border-border bg-black/20 p-3'>
-                      <p className='mb-2 text-sm font-medium'>Histórico auditável</p>
+                      <p className='mb-2 text-sm font-medium'>Histórico</p>
                       {historyLoading ? (
                         <Spinner className='size-4' />
                       ) : historyError ? (

@@ -1,42 +1,101 @@
 import { createBrowserRouter } from 'react-router';
 
-import { CalendarPage } from '@/pages/calendar-page';
-import { CurrenciesPage } from '@/pages/currencies-page';
-import { DashboardPage } from '@/pages/dashboard-page';
-import { ExpensesPage } from '@/pages/expenses-page';
-import { IncomePage } from '@/pages/income-page';
-import { IntegrationsPage } from '@/pages/integrations-page';
+import { AuthLoading } from '@/components/auth/auth-card';
+import { AppErrorPage } from '@/pages/app-error-page';
 import { AppLayout } from '@/pages/layout/app-layout';
 import { AuthGuard } from '@/pages/layout/auth-guard';
 import { LoginPage } from '@/pages/login-page';
-import { OAuthConsentPage } from '@/pages/oauth-consent-page';
-import { PatrimonyPage } from '@/pages/patrimony-page';
-import { PiggyPage } from '@/pages/piggy-page';
-import { ProfilePage } from '@/pages/profile-page';
+import { NotFoundPage } from '@/pages/not-found-page';
 import { RecoverPasswordPage } from '@/pages/recover-password-page';
 import { RegisterPage } from '@/pages/register-page';
 
+// Signed-in pages load on demand: charts and forms are most of the bundle and
+// the login screen needs none of them.
 export const router = createBrowserRouter([
-  { path: '/login', element: <LoginPage /> },
-  { path: '/register', element: <RegisterPage /> },
-  { path: '/recuperar-senha', element: <RecoverPasswordPage /> },
   {
-    element: <AuthGuard />,
+    errorElement: <AppErrorPage />,
+    hydrateFallbackElement: <AuthLoading />,
     children: [
-      { path: '/oauth/consent', element: <OAuthConsentPage /> },
+      { path: '/login', element: <LoginPage /> },
+      { path: '/register', element: <RegisterPage /> },
+      { path: '/recuperar-senha', element: <RecoverPasswordPage /> },
       {
-        path: '/',
-        element: <AppLayout />,
+        element: <AuthGuard />,
         children: [
-          { index: true, element: <DashboardPage /> },
-          { path: 'perfil', element: <ProfilePage /> },
-          { path: 'calendario', element: <CalendarPage /> },
-          { path: 'integracoes', element: <IntegrationsPage /> },
-          { path: 'despesas', element: <ExpensesPage /> },
-          { path: 'cofrinho', element: <PiggyPage /> },
-          { path: 'entradas', element: <IncomePage /> },
-          { path: 'moedas', element: <CurrenciesPage /> },
-          { path: 'patrimonio', element: <PatrimonyPage /> },
+          {
+            path: '/oauth/consent',
+            lazy: async () => ({
+              Component: (await import('@/pages/oauth-consent-page'))
+                .OAuthConsentPage,
+            }),
+          },
+          {
+            path: '/',
+            element: <AppLayout />,
+            children: [
+              {
+                index: true,
+                lazy: async () => ({
+                  Component: (await import('@/pages/dashboard-page'))
+                    .DashboardPage,
+                }),
+              },
+              {
+                path: 'perfil',
+                lazy: async () => ({
+                  Component: (await import('@/pages/profile-page')).ProfilePage,
+                }),
+              },
+              {
+                path: 'calendario',
+                lazy: async () => ({
+                  Component: (await import('@/pages/calendar-page'))
+                    .CalendarPage,
+                }),
+              },
+              {
+                path: 'integracoes',
+                lazy: async () => ({
+                  Component: (await import('@/pages/integrations-page'))
+                    .IntegrationsPage,
+                }),
+              },
+              {
+                path: 'despesas',
+                lazy: async () => ({
+                  Component: (await import('@/pages/expenses-page'))
+                    .ExpensesPage,
+                }),
+              },
+              {
+                path: 'cofrinho',
+                lazy: async () => ({
+                  Component: (await import('@/pages/piggy-page')).PiggyPage,
+                }),
+              },
+              {
+                path: 'entradas',
+                lazy: async () => ({
+                  Component: (await import('@/pages/income-page')).IncomePage,
+                }),
+              },
+              {
+                path: 'moedas',
+                lazy: async () => ({
+                  Component: (await import('@/pages/currencies-page'))
+                    .CurrenciesPage,
+                }),
+              },
+              {
+                path: 'patrimonio',
+                lazy: async () => ({
+                  Component: (await import('@/pages/patrimony-page'))
+                    .PatrimonyPage,
+                }),
+              },
+              { path: '*', element: <NotFoundPage /> },
+            ],
+          },
         ],
       },
     ],

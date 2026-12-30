@@ -1,4 +1,4 @@
-import { Outlet, useLocation } from 'react-router';
+import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 
 import { AppBottomNav } from '@/components/layout/app-bottom-nav';
 import { AppSidebar } from '@/components/layout/app-sidebar';
@@ -24,6 +24,7 @@ export function AppLayout() {
 
   return (
     <div className='flex min-h-screen bg-background text-foreground'>
+      <ScrollRestoration />
       <AppSidebar />
       <div className='flex min-w-0 flex-1 flex-col'>
         <AppTopbar />

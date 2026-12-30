@@ -3,7 +3,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -13,15 +13,20 @@ import {
 import { formatCurrencyCompact } from '@/lib/format';
 import type { MonthlySnapshot } from '@/types/finance';
 
+/** Colour says what it is; filled or outlined says when. */
+const INCOME_COLOR = '#34D399';
+const EXPENSE_COLOR = '#FFB800';
+
 export function MonthCompareBarChart({
   history,
+  currentIncome,
+  currentExpense,
 }: {
   history: MonthlySnapshot[];
+  /** Same figures as the month KPIs, so both parts of the page agree. */
+  currentIncome: number;
+  currentExpense: number;
 }) {
-  const currentMonth = history[history.length - 1];
-  const currentIncome = currentMonth?.income ?? 0;
-  const currentExpense = currentMonth?.expense ?? 0;
-
   const previous = history[history.length - 2];
 
   if (!previous?.hasActivity) {
@@ -47,18 +52,20 @@ export function MonthCompareBarChart({
   const data = [
     {
       name: 'Entradas',
+      color: INCOME_COLOR,
       atual: currentIncome,
       anterior: previous.income,
     },
     {
       name: 'Saídas',
+      color: EXPENSE_COLOR,
       atual: currentExpense,
       anterior: previous.expense,
     },
   ];
 
   return (
-    <div className='h-72 w-full'>
+    <div className='flex h-72 w-full flex-col gap-3'>
       <ResponsiveContainer width='100%' height='100%'>
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid stroke='rgba(255,255,255,0.06)' vertical={false} />
@@ -88,21 +95,34 @@ export function MonthCompareBarChart({
             }}
             formatter={(value) => formatCurrencyCompact(Number(value))}
           />
-          <Legend />
-          <Bar
-            dataKey='atual'
-            name='Este mês'
-            fill='#FFB800'
-            radius={[6, 6, 0, 0]}
-          />
-          <Bar
-            dataKey='anterior'
-            name='Mês passado'
-            fill='#34D399'
-            radius={[6, 6, 0, 0]}
-          />
+          <Bar dataKey='anterior' name='Mês passado' radius={[6, 6, 0, 0]}>
+            {data.map((item) => (
+              <Cell
+                key={item.name}
+                fill={item.color}
+                fillOpacity={0.12}
+                stroke={item.color}
+                strokeWidth={1.5}
+              />
+            ))}
+          </Bar>
+          <Bar dataKey='atual' name='Este mês' radius={[6, 6, 0, 0]}>
+            {data.map((item) => (
+              <Cell key={item.name} fill={item.color} />
+            ))}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
+      <ul className='flex justify-center gap-5 text-xs text-muted-foreground'>
+        <li className='flex items-center gap-1.5'>
+          <span className='size-2.5 rounded-sm border border-foreground' />
+          Mês passado
+        </li>
+        <li className='flex items-center gap-1.5'>
+          <span className='size-2.5 rounded-sm bg-foreground' />
+          Este mês
+        </li>
+      </ul>
     </div>
   );
 }

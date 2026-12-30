@@ -51,8 +51,7 @@ export function ProfileSummary({
               {totalLimit > 0 ? formatCurrency(totalLimit) : '—'}
             </p>
             <p className='mt-1 text-xs text-muted-foreground'>
-              {cardCount} cartão
-              {cardCount === 1 ? '' : 'ões'}
+              {cardCount} {cardCount === 1 ? 'cartão' : 'cartões'}
               {totalLimit > 0
                 ? ` · ${formatCurrency(totalCommitted)} em uso`
                 : ''}

@@ -17,8 +17,8 @@ export function PiggyCashStatus({
     >
       <span>
         {isError
-          ? 'Resumo temporariamente indisponível: não foi possível conferir as movimentações dos cofrinhos.'
-          : 'Conferindo as movimentações dos cofrinhos para calcular o saldo…'}
+          ? 'Resumo temporariamente indisponível: não foi possível conferir todas as movimentações.'
+          : 'Conferindo as movimentações para calcular o saldo…'}
       </span>
       {isError ? (
         <Button type='button' size='sm' variant='outline' onClick={onRetry} disabled={isFetching}>

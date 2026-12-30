@@ -12,13 +12,11 @@ export function formatAxisValue(value: number) {
       maximumFractionDigits: abs < 10 ? 2 : 0,
     }).format(value);
   }
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat('pt-BR', {
     notation: 'compact',
     compactDisplay: 'short',
     maximumFractionDigits: 1,
-  })
-    .format(value)
-    .toLowerCase();
+  }).format(value);
 }
 
 export function paddedYDomain(values: number[]): [number, number] {

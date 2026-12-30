@@ -157,9 +157,8 @@ export function LoginPage() {
             Entrar usando dispositivo confiável
           </Button>
           <FieldDescription>
-            Disponível somente neste navegador após cadastro no Perfil.
-            Continua exigindo sua senha e funciona mesmo quando o limite de
-            falhas por e-mail foi esgotado.
+            Para quando o login estiver bloqueado por excesso de tentativas.
+            Precisa ter cadastrado este navegador no Perfil.
           </FieldDescription>
         </FieldGroup>
       </form>

@@ -14,8 +14,8 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useFinancialNow } from '@/hooks/use-financial-now';
 import {
-  useMonthlyExpenses,
-  useMonthlyIncome,
+  useAssetCashTransactions,
+  useFinanceSummary,
 } from '@/hooks/use-monthly-history';
 import {
   usePatrimonyHistory,
@@ -66,7 +66,8 @@ export function PatrimonyPage() {
   const piggyCash = usePiggyCashMovements();
   const settingsQuery = usePatrimonySettings();
   const settings = settingsQuery.data;
-  const dashboardBalance = useMonthlyIncome() - useMonthlyExpenses();
+  const { balance, historyQuery: cashHistory } = useFinanceSummary();
+  const assetCash = useAssetCashTransactions();
   const [editingSettings, setEditingSettings] = useState(false);
   const [range, setRange] = useState<{ from?: string; to?: string }>(() =>
     presetRange(30, now),
@@ -119,20 +120,35 @@ export function PatrimonyPage() {
     );
   }
 
-  if (!piggyCash.data || piggyCash.isError) {
+  const editingBase = settings === null || editingSettings;
+  // The base form is seeded once with the Dashboard balance, so it only mounts
+  // after every source of that balance has loaded.
+  const balanceFailed =
+    piggyCash.isError ||
+    (editingBase && (cashHistory.isError || assetCash.isError));
+  const balancePending =
+    !piggyCash.data ||
+    (editingBase && (!cashHistory.data || assetCash.isPending));
+  if (balanceFailed || balancePending) {
     return (
       <PatrimonyShell>
         <PageHeader title='Patrimônio' description='Resumo patrimonial e movimentações' />
         <PiggyCashStatus
-          isError={piggyCash.isError}
-          isFetching={piggyCash.isFetching}
-          onRetry={() => void piggyCash.refetch()}
+          isError={balanceFailed}
+          isFetching={piggyCash.isFetching || cashHistory.isFetching}
+          onRetry={() =>
+            void Promise.all([
+              piggyCash.refetch(),
+              cashHistory.refetch(),
+              assetCash.refetch(),
+            ])
+          }
         />
       </PatrimonyShell>
     );
   }
 
-  if (settings === null || editingSettings) {
+  if (editingBase) {
     return (
       <PatrimonyShell>
         <PageHeader
@@ -141,7 +157,7 @@ export function PatrimonyPage() {
         />
         <PatrimonyBaseForm
           settings={settings}
-          suggestedBalance={dashboardBalance}
+          suggestedBalance={balance}
           onCancel={settings ? () => setEditingSettings(false) : undefined}
           onSaved={() => {
             setEditingSettings(false);
