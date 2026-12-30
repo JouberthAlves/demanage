@@ -28,6 +28,10 @@ function lowerFirst(text: string) {
 }
 
 function billDetail(event: CalendarEvent, today: DayKey) {
+  // Late in this month: the note has the due day, the detail only the closing.
+  if (event.day < today && event.note?.text.startsWith('Venceu em')) {
+    return `${event.note.text.split(';')[0]}, sem pagamento`;
+  }
   if (event.day < today) {
     const detail = event.detail.split(`/${today.slice(0, 4)}`).join('');
     return `${detail}, sem pagamento`;

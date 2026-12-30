@@ -43,7 +43,7 @@ export function CardCommitmentChart() {
     data.reduce((sum, item) => sum + item.percent, 0) / data.length;
 
   return (
-    <div className='flex items-center justify-center gap-4 lg:min-h-64 lg:flex-col'>
+    <div className='flex items-center justify-center gap-4 max-[359px]:flex-col lg:min-h-64 lg:flex-col'>
       <div className='relative size-32 shrink-0 lg:h-44 lg:w-full'>
         <div className='pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center'>
           <span className='text-xs text-muted-foreground lg:text-sm'>

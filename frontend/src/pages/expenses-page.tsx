@@ -61,6 +61,7 @@ export function ExpensesPage() {
       : summary.expense;
 
   function openForm(expense: RecurringExpense | null) {
+    if (expense) focus.remember(expense.id);
     setEditing(expense);
     setDialogOpen(true);
   }
@@ -219,6 +220,7 @@ export function ExpensesPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         expense={editing}
+        onCloseAutoFocus={editing ? focus.restore : undefined}
       />
       <ExpensePayDialog
         expense={actions.confirmPay}

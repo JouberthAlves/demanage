@@ -497,6 +497,19 @@ test('a closing day that just changed forecasts no cycle under 28 days', () => {
   );
 });
 
+test('without a due day a new closing day forecasts no short cycle either', () => {
+  const source = {
+    expenses: [closedInvoice('inv', '2026-12-10')],
+    cards: [
+      card({ closingDay: 17, committed: 40, lastInvoicedOn: '2026-12-10' }),
+    ],
+  };
+  const days = (month: string) =>
+    build(source, month).map((event) => [event.id, event.day]);
+  assert.deepEqual(days('2026-12'), [['invoice:inv', '2026-12-10']]);
+  assert.deepEqual(days('2027-01'), [['closing:c1:2027-01-17', '2027-01-17']]);
+});
+
 test('over 14 months every closing shows up exactly once', () => {
   const months = Array.from({ length: 14 }, (_, index) =>
     addMonths('2026-06', index),

@@ -542,9 +542,9 @@ function upcomingInvoiceEvents(
   const last = lastDayOfMonth(month);
   const lastInvoiced = card.lastInvoicedOn?.slice(0, 10);
   // Without the minimum, a card whose closing day just changed would forecast
-  // a cycle that never closes, on the due day of an invoice already there.
+  // a cycle that never closes.
   const earliestOpen = lastInvoiced
-    ? addDays(lastInvoiced, card.dueDay ? MIN_CYCLE_DAYS : 1)
+    ? addDays(lastInvoiced, MIN_CYCLE_DAYS)
     : today;
 
   let cursor = today.slice(0, 7);
@@ -582,9 +582,7 @@ function upcomingInvoiceEvents(
     }
     // A requested closing-day change takes effect after the open cycle.
     const closingDay = card.pendingClosingDay ?? card.closingDay;
-    const earliest: DayKey = card.dueDay
-      ? addDays(closing, MIN_CYCLE_DAYS)
-      : `${addMonths(cursor, 1)}-01`;
+    const earliest = addDays(closing, MIN_CYCLE_DAYS);
     previous = closing;
     closing = dayInMonth(cursor, closingDay);
     while (closing < earliest) {
