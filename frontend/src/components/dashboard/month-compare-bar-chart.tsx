@@ -31,7 +31,7 @@ export function MonthCompareBarChart({
 
   if (!previous?.hasActivity) {
     return (
-      <div className='flex h-72 flex-col items-center justify-center gap-3 px-6 text-center'>
+      <div className='flex min-h-44 flex-col items-center justify-center gap-3 px-6 text-center'>
         <div className='flex size-12 items-center justify-center rounded-2xl bg-neon-green/10'>
           <CalendarClock className='size-6 text-neon-green' />
         </div>
@@ -65,7 +65,7 @@ export function MonthCompareBarChart({
   ];
 
   return (
-    <div className='flex h-72 w-full flex-col gap-3'>
+    <div className='flex h-44 w-full flex-col gap-3 lg:h-64'>
       <ResponsiveContainer width='100%' height='100%'>
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid stroke='rgba(255,255,255,0.06)' vertical={false} />

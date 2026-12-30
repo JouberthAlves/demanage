@@ -1,242 +1,209 @@
-import { ArrowDownRight, ArrowUpRight, Wallet } from 'lucide-react';
+import { useMemo } from 'react';
 
+import { BalanceHero } from '@/components/dashboard/balance-hero';
 import { CardCommitmentChart } from '@/components/dashboard/card-commitment-chart';
-import { CategoryDonutChart } from '@/components/dashboard/category-donut-chart';
+import { DashboardNotice } from '@/components/dashboard/dashboard-notice';
+import { DashboardPanel } from '@/components/dashboard/dashboard-panel';
+import { DashboardStart } from '@/components/dashboard/dashboard-start';
 import { IncomeExpenseAreaChart } from '@/components/dashboard/income-expense-area-chart';
-import { KpiCard } from '@/components/dashboard/kpi-card';
 import { MonthCompareBarChart } from '@/components/dashboard/month-compare-bar-chart';
-import { TopExpensesBarChart } from '@/components/dashboard/top-expenses-bar-chart';
-import { PageHeader } from '@/components/layout/page-header';
-import { PageHero } from '@/components/layout/page-hero';
-import { SectionPanel } from '@/components/layout/section-panel';
-import { Button } from '@/components/ui/button';
+import { MonthFigures } from '@/components/dashboard/month-figures';
+import { RunwayChart } from '@/components/dashboard/runway-chart';
+import { runwayGoal } from '@/components/dashboard/runway-text';
+import { SpendingPanel } from '@/components/dashboard/spending-panel';
+import { UpcomingBills } from '@/components/dashboard/upcoming-bills';
+import { ExpensePayDialog } from '@/components/expenses/expense-confirm-dialogs';
+import { useExpenseActions } from '@/components/expenses/use-expense-actions';
+import { InstallmentsPanel } from '@/components/installments/installments-panel';
+import { useCards } from '@/hooks/use-cards';
+import { useFinancialNow } from '@/hooks/use-financial-now';
 import {
   useAssetCashTransactions,
   useFinanceSummary,
 } from '@/hooks/use-monthly-history';
 import { usePiggyCashMovements, usePiggyTotal } from '@/hooks/use-piggy-banks';
-import {
-  formatCurrencyCompact,
-  formatPercent,
-  getFirstName,
-  moneyValueClass,
-} from '@/lib/format';
+import { todayKey } from '@/lib/dates';
+import { getFirstName } from '@/lib/format';
+import { buildRunway } from '@/lib/runway';
 import { useAuthStore } from '@/stores/auth-store';
 
 export function DashboardPage() {
   const userName = useAuthStore((state) => state.user?.name ?? '');
-  const {
-    history,
-    income,
-    expenses,
-    balance,
-    carryover,
-    averageExpense,
-    recurringShare,
-    historyQuery,
-  } = useFinanceSummary();
+  return (
+    <div>
+      <title>Dashboard | deManage</title>
+      <h1 className='mb-5 text-sm font-medium [overflow-wrap:anywhere] lg:mb-6'>
+        Olá, {getFirstName(userName)}
+      </h1>
+      <DashboardContent />
+    </div>
+  );
+}
+
+function DashboardContent() {
+  const now = useFinancialNow();
+  const today = todayKey(now);
+  const { history, income, expenses, balance, averageExpense, historyQuery } =
+    useFinanceSummary();
   const piggyTotalQuery = usePiggyTotal();
   const piggyCashQuery = usePiggyCashMovements();
   const assetCashQuery = useAssetCashTransactions();
-  const hasHistory = history.slice(0, -1).some((month) => month.hasActivity);
-  const balanceLabel = formatCurrencyCompact(balance);
-  const piggyLabel = formatCurrencyCompact(piggyTotalQuery.total ?? 0);
-  const shareLabel = formatPercent(recurringShare);
+  const cardsQuery = useCards();
+  const actions = useExpenseActions(now);
+
+  const { transactions } = assetCashQuery;
+  const records = historyQuery.data;
+  const cards = cardsQuery.isError ? undefined : cardsQuery.data;
+  const piggyBanks = piggyTotalQuery.data;
+  const piggyMovements = piggyCashQuery.data;
+  const runway = useMemo(
+    () =>
+      records && cards && piggyBanks && piggyMovements
+        ? buildRunway({
+            balance,
+            source: {
+              expenses: records.expenses,
+              incomes: records.incomes,
+              cards,
+              piggyBanks,
+              piggyMovements,
+              assetTransactions: transactions,
+            },
+            today,
+          })
+        : null,
+    [balance, records, cards, piggyBanks, piggyMovements, transactions, today],
+  );
 
   // Ordinary income/expense endpoints omit internal piggy and asset flows.
   // Never display a partial cash balance while either source is unavailable.
   if (
     piggyCashQuery.isError ||
-    !piggyCashQuery.data ||
     piggyTotalQuery.isError ||
-    !piggyTotalQuery.data ||
     assetCashQuery.isError ||
-    assetCashQuery.isPending ||
-    historyQuery.isError ||
-    !historyQuery.data
+    historyQuery.isError
   ) {
-    const failed =
-      piggyCashQuery.isError ||
-      piggyTotalQuery.isError ||
-      assetCashQuery.isError ||
-      historyQuery.isError;
+    return (
+      <DashboardNotice
+        onRetry={() =>
+          void Promise.all([
+            piggyCashQuery.refetch(),
+            piggyTotalQuery.refetch(),
+            assetCashQuery.refetch(),
+            historyQuery.refetch(),
+          ])
+        }
+      >
+        Saldo indisponível: não foi possível consultar todas as movimentações
+        financeiras.
+      </DashboardNotice>
+    );
+  }
+  if (!records || !piggyBanks || !piggyMovements || assetCashQuery.isPending) {
+    return (
+      <DashboardNotice>
+        Atualizando o saldo com as movimentações financeiras…
+      </DashboardNotice>
+    );
+  }
+
+  const isNew =
+    records.expenses.length === 0 &&
+    records.incomes.length === 0 &&
+    piggyMovements.length === 0 &&
+    transactions.length === 0;
+  if (isNew) {
     return (
       <div className='space-y-6'>
-        <title>Dashboard | deManage</title>
-        <PageHeader
-          title={`Olá, ${getFirstName(userName)}`}
-          description='Resumo financeiro até hoje'
-        />
-        <div
-          role={failed ? 'alert' : 'status'}
-          className='rounded-xl border border-border p-5 space-y-3'
-        >
-          <p className='font-medium'>
-            {failed
-              ? 'Saldo indisponível: não foi possível consultar todas as movimentações financeiras.'
-              : 'Atualizando o saldo com as movimentações financeiras…'}
-          </p>
-          {failed ? (
-            <Button
-              variant='outline'
-              onClick={() =>
-                void Promise.all([
-                  piggyCashQuery.refetch(),
-                  piggyTotalQuery.refetch(),
-                  assetCashQuery.refetch(),
-                  historyQuery.refetch(),
-                ])
-              }
-            >
-              Tentar novamente
-            </Button>
-          ) : null}
-        </div>
+        <BalanceHero balance={balance} runway={null} today={today} />
+        <DashboardStart />
       </div>
     );
   }
 
   return (
-    <div className='space-y-6'>
-      <title>Dashboard | deManage</title>
-      <PageHeader
-        title={`Olá, ${getFirstName(userName)}`}
-        description='Saldo acumulado de meses anteriores e movimentações já efetivadas neste mês.'
-      />
+    <div className='space-y-5'>
+      <BalanceHero balance={balance} runway={runway} today={today} />
 
-      <PageHero
-        eyebrow='Resumo até hoje'
-        title={balance >= 0 ? 'Saldo positivo' : 'Saldo negativo'}
-        description={
-          balance >= 0
-            ? 'Saldo acumulado com as movimentações registradas de meses anteriores e as já creditadas ou debitadas neste mês.'
-            : 'As saídas acumuladas superam as entradas. Vale revisar cartões e recorrências.'
-        }
-      >
-        <div className='grid min-w-0 gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'>
-          <div className='min-w-0 rounded-xl border border-border bg-black/25 p-4'>
-            <p className='text-xs text-muted-foreground'>Saldo acumulado até hoje</p>
-            <p
-              title={balanceLabel}
-              className={
-                balance >= 0
-                  ? `mt-2 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-semibold tabular-nums text-neon-green ${moneyValueClass(balanceLabel)}`
-                  : `mt-2 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-semibold tabular-nums text-rose-400 ${moneyValueClass(balanceLabel)}`
-              }
-            >
-              {balanceLabel}
-            </p>
-            <p className='mt-1 text-xs text-muted-foreground'>
-              Saldo anterior: {formatCurrencyCompact(carryover)}
-            </p>
-          </div>
-          <div className='min-w-0 rounded-xl border border-border bg-black/25 p-4'>
-            <p className='text-xs text-muted-foreground'>Total no cofre</p>
-            <p
-              title={piggyLabel}
-              className={`mt-2 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-semibold tabular-nums text-violet-300 ${moneyValueClass(piggyLabel)}`}
-            >
-              {piggyLabel}
-            </p>
-          </div>
-          <div className='min-w-0 rounded-xl border border-border bg-black/25 p-4 sm:col-span-2 lg:col-span-1'>
-            <p className='text-xs text-muted-foreground'>
-              Saídas / entradas deste mês
-            </p>
-            <p
-              title={shareLabel}
-              className={`mt-2 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-semibold tabular-nums text-neon-amber ${moneyValueClass(shareLabel)}`}
-            >
-              {shareLabel}
-            </p>
-          </div>
+      {runway && cards ? (
+        <div className='grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:gap-5 lg:pt-1'>
+          <DashboardPanel
+            title={`O caminho até o ${runwayGoal(runway)}`}
+            className='flex flex-col max-lg:bg-transparent max-lg:p-0 sm:max-lg:p-0'
+          >
+            <div className='lg:my-auto'>
+              <RunwayChart runway={runway} today={today} />
+            </div>
+          </DashboardPanel>
+          <UpcomingBills
+            runway={runway}
+            cards={cards}
+            today={today}
+            pending={actions.pending}
+            onAction={(action) => {
+              if (action.kind === 'pay') actions.askPay(action.expense);
+            }}
+          />
         </div>
-      </PageHero>
+      ) : cardsQuery.isError ? (
+        <DashboardNotice
+          retrying={cardsQuery.isFetching}
+          onRetry={() => void cardsQuery.refetch()}
+        >
+          Não foi possível carregar os cartões, e sem eles não dá para prever as
+          próximas contas.
+        </DashboardNotice>
+      ) : (
+        <DashboardNotice>Buscando as próximas contas…</DashboardNotice>
+      )}
 
-      <p className='text-sm text-muted-foreground'>
-        Despesas vinculadas a cartão não entram no saldo até virarem fatura no
-        fechamento.
-      </p>
+      {/* Without installments the spending panel takes the whole row. */}
+      <div className='grid gap-4 lg:grid-cols-2 lg:gap-5'>
+        <SpendingPanel className='lg:only:col-span-2' />
+        <InstallmentsPanel expenses={records.expenses} now={now} />
+      </div>
 
-      <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
-        <KpiCard
-          label='Entradas deste mês'
-          value={formatCurrencyCompact(income)}
-          hint='Após o dia de recebimento'
-          tone='positive'
-          icon={<ArrowUpRight className='size-4 text-neon-green' />}
-        />
-        <KpiCard
-          label='Saídas deste mês'
-          value={formatCurrencyCompact(expenses)}
-          hint='Após o dia de desconto (sem cartão aberto)'
-          tone='amber'
-          icon={<ArrowDownRight className='size-4 text-neon-amber' />}
-        />
-        <KpiCard
-          label='Gasto médio mensal'
-          value={formatCurrencyCompact(averageExpense)}
-          hint={
-            hasHistory
-              ? 'Média dos meses com histórico'
-              : 'Sem histórico ainda — valor = mês atual'
-          }
-          icon={<Wallet className='size-4' />}
-          className='sm:col-span-2 lg:col-span-1'
+      <div className='py-2'>
+        <MonthFigures
+          income={income}
+          expenses={expenses}
+          piggyTotal={piggyTotalQuery.total ?? 0}
+          averageExpense={averageExpense}
         />
       </div>
 
-      <div className='grid gap-4 lg:grid-cols-3'>
-        <SectionPanel
+      <div className='grid gap-4 lg:grid-cols-2 lg:gap-5 xl:grid-cols-3 [&_h2]:mb-3'>
+        <DashboardPanel
           title='Entrada vs saída'
-          description='Meses anteriores: movimentações registradas. Mês atual: valores já no saldo.'
-          className='lg:col-span-2'
+          className='lg:max-xl:col-span-2'
         >
           <IncomeExpenseAreaChart
             history={history}
             currentIncome={income}
             currentExpense={expenses}
           />
-        </SectionPanel>
-
-        <SectionPanel
-          title='Composição no saldo'
-          description='Despesas já no saldo por categoria'
-        >
-          <CategoryDonutChart />
-        </SectionPanel>
-      </div>
-
-      <SectionPanel
-        title='Suas maiores despesas'
-        description='Top categorias por valor mensal — use o olho para ver os itens'
-      >
-        <TopExpensesBarChart />
-      </SectionPanel>
-
-      <div className='grid gap-4 lg:grid-cols-2'>
-        <SectionPanel
-          title='Este mês vs mês passado'
-          description={
-            hasHistory
-              ? 'Mês atual: valores já no saldo. Mês passado: o que foi registrado.'
-              : 'A comparação aparece quando houver registros em um mês anterior'
-          }
-        >
+        </DashboardPanel>
+        <DashboardPanel title='Este mês vs mês passado'>
           <MonthCompareBarChart
             history={history}
             currentIncome={income}
             currentExpense={expenses}
           />
-        </SectionPanel>
-
-        <SectionPanel
-          title='Comprometimento do cartão'
-          description='% do limite usado por despesas vinculadas'
-        >
-          <CardCommitmentChart />
-        </SectionPanel>
+        </DashboardPanel>
+        {cardsQuery.isError ? null : (
+          <DashboardPanel title='Comprometimento do cartão'>
+            <CardCommitmentChart />
+          </DashboardPanel>
+        )}
       </div>
+
+      <ExpensePayDialog
+        expense={actions.confirmPay}
+        now={now}
+        pending={actions.pending}
+        onCancel={() => actions.askPay(null)}
+        onConfirm={actions.runPay}
+      />
     </div>
   );
 }

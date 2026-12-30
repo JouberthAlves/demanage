@@ -105,20 +105,6 @@ export function tagBadgeStyle(color: string): CSSProperties {
   };
 }
 
-/**
- * Converte um valor pela frequência para o equivalente mensal (semanal x4,
- * única = 0). Usado pelas libs de agenda (expense-schedule, income-schedule):
- * não alterar sem revisar os cálculos de comprometimento mensal.
- */
-export function monthlyAmount(
-  amount: number,
-  frequency: ExpenseFrequency | IncomeFrequency,
-) {
-  if (frequency === 'semanal') return amount * 4;
-  if (frequency === 'unica') return 0;
-  return amount;
-}
-
 export function expenseTypeLabel(expense: RecurringExpense) {
   if (expense.customTag) return expense.customTag.name;
   return EXPENSE_CATEGORY_LABELS[expense.category];
