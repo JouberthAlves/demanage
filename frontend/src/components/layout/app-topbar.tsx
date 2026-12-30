@@ -13,12 +13,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useOpenUntilNavigation } from '@/hooks/use-open-until-navigation';
 import { getApiErrorCode } from '@/lib/api-error';
 import { getInitials } from '@/lib/format';
 import { useAuthStore } from '@/stores/auth-store';
 
 export function AppTopbar({ onQuickEntry }: { onQuickEntry: () => void }) {
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useOpenUntilNavigation();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const displayName = user?.name || 'deManage';
@@ -57,11 +59,11 @@ export function AppTopbar({ onQuickEntry }: { onQuickEntry: () => void }) {
           <Plus data-icon='inline-start' />
           Lançar
         </Button>
-        <DropdownMenu>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <Button
               variant='ghost'
-              className='h-9 gap-2 rounded-full border border-border bg-card/40 px-2 pr-3'
+              className='gap-2 rounded-full border border-border bg-card/40 px-2 pr-3'
             >
               <span className='sr-only'>Conta de</span>
               <Avatar aria-hidden className='size-7'>

@@ -107,7 +107,6 @@ export function occurrenceProgress(
   return {
     reached: days.filter((day) => day <= today).length,
     total: days.length,
-    next: days.find((day) => day > today) ?? null,
   };
 }
 

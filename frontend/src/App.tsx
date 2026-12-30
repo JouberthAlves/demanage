@@ -1,24 +1,13 @@
 import { useEffect, useState } from 'react';
 import { RouterProvider } from 'react-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cancelDailyMaintenance } from '@/lib/daily-maintenance';
-import { shouldRetryReadRequest } from '@/lib/query-retry';
+import { createQueryClient } from '@/lib/query-client';
 import { router } from '@/router';
 import { useAuthStore } from '@/stores/auth-store';
-
-function createQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        refetchOnWindowFocus: false,
-        retry: shouldRetryReadRequest,
-      },
-    },
-  });
-}
 
 /**
  * One QueryClient per authentication session: cached financial responses are

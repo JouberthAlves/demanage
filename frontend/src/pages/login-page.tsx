@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { loginRedirect } from '@/lib/login-redirect';
+import { preloadDashboard } from '@/lib/page-loaders';
 import { useAuthStore } from '@/stores/auth-store';
 
 const TRANSIENT_MESSAGE =
@@ -48,12 +49,19 @@ export function LoginPage() {
 
   useEffect(() => {
     void fetchMe();
+    preloadDashboard();
   }, [fetchMe]);
 
   if (isLoading) return <AuthLoading />;
 
   if (isAuthenticated) {
-    return <Navigate to={redirect} replace />;
+    // The next page may still be downloading.
+    return (
+      <>
+        <AuthLoading />
+        <Navigate to={redirect} replace />
+      </>
+    );
   }
 
   async function handleSubmit(event: React.FormEvent) {

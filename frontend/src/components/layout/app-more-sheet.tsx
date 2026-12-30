@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { XIcon } from 'lucide-react';
 
@@ -12,22 +11,19 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
+import { useOpenUntilNavigation } from '@/hooks/use-open-until-navigation';
 import { cn } from '@/lib/utils';
 
 /** "Mais" of the phone bar: every page that does not fit in it. */
 export function AppMoreSheet({ className }: { className: string }) {
-  const { key, pathname } = useLocation();
-  // Bound to one history entry, so any navigation closes it, "back" included.
-  const [openAt, setOpenAt] = useState<string | null>(null);
+  const { pathname } = useLocation();
+  const [open, setOpen] = useOpenUntilNavigation();
   const inside = MORE_NAV_ITEMS.some(
     ({ to }) => pathname === to || pathname.startsWith(`${to}/`),
   );
 
   return (
-    <Sheet
-      open={openAt === key}
-      onOpenChange={(open) => setOpenAt(open ? key : null)}
-    >
+    <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
         aria-current={inside ? 'true' : undefined}
         className={className}
@@ -37,7 +33,7 @@ export function AppMoreSheet({ className }: { className: string }) {
       <SheetContent
         side='bottom'
         showCloseButton={false}
-        className='max-h-[85dvh] overflow-y-auto rounded-t-2xl data-[side=bottom]:border-t-0 motion-reduce:animate-none'
+        className='max-h-[85dvh] overflow-y-auto rounded-t-2xl data-[side=bottom]:border-t-0'
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
       >
         <div className='flex items-center justify-between pt-2 pr-2 pl-5'>
@@ -58,7 +54,7 @@ export function AppMoreSheet({ className }: { className: string }) {
               <li key={to}>
                 <NavLink
                   to={to}
-                  onClick={() => setOpenAt(null)}
+                  onClick={() => setOpen(false)}
                   className={cn(
                     'flex min-h-12 items-center gap-3 rounded-lg px-3 text-base text-muted-foreground outline-none',
                     'transition-[transform,background-color,color] duration-150 hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100',

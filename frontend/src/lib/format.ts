@@ -44,15 +44,6 @@ export function formatPercent(value: number) {
   return percentFormatter.format(value);
 }
 
-/** Escala tipográfica para valores monetários longos em cards. */
-export function moneyValueClass(formatted: string) {
-  const length = formatted.length;
-  if (length > 18) return 'text-sm sm:text-base';
-  if (length > 14) return 'text-base sm:text-lg';
-  if (length > 11) return 'text-lg sm:text-xl';
-  return 'text-2xl';
-}
-
 export function formatMonthLabel(monthKey: string) {
   const parsed = parseMonthKey(monthKey);
   if (!parsed) return monthKey;

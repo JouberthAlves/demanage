@@ -1,6 +1,6 @@
 import { useState } from 'react';
+import { ptBR } from 'react-day-picker/locale';
 import { format, isValid } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
 import { CalendarIcon, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -72,9 +72,9 @@ export function DatePicker({
             aria-describedby={ariaDescribedBy}
             data-empty={!selected}
             className={cn(
-              'h-9 w-full justify-start rounded-lg border-transparent bg-input/50 px-3 font-normal hover:bg-input/70',
+              'w-full justify-start rounded-lg border-transparent bg-input/50 px-3 font-normal hover:bg-input/70 focus-visible:ring-1 focus-visible:ring-offset-0',
               !selected && 'text-muted-foreground',
-              allowClear && selected && 'pr-9',
+              allowClear && selected && 'pr-9 max-md:pr-11',
             )}
           >
             <CalendarIcon className='size-4 text-muted-foreground' />
@@ -89,7 +89,7 @@ export function DatePicker({
             variant='ghost'
             size='icon-xs'
             disabled={disabled}
-            className='absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground'
+            className='absolute top-1/2 right-1.5 -translate-y-1/2 max-md:right-0 max-md:size-11 text-muted-foreground hover:text-foreground'
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();

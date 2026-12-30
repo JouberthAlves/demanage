@@ -1,7 +1,8 @@
 import { createBrowserRouter } from 'react-router';
 
 import { AuthLoading } from '@/components/auth/auth-card';
-import { AppErrorPage } from '@/pages/app-error-page';
+import { pageLoaders } from '@/lib/page-loaders';
+import { AppErrorPage, PageErrorPanel } from '@/pages/app-error-page';
 import { AppLayout } from '@/pages/layout/app-layout';
 import { AuthGuard } from '@/pages/layout/auth-guard';
 import { LoginPage } from '@/pages/login-page';
@@ -34,66 +35,68 @@ export const router = createBrowserRouter([
             element: <AppLayout />,
             children: [
               {
-                index: true,
-                lazy: async () => ({
-                  Component: (await import('@/pages/dashboard-page'))
-                    .DashboardPage,
-                }),
+                // Inside the layout: a page that fails keeps the menu.
+                errorElement: <PageErrorPanel />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await pageLoaders.dashboard()).DashboardPage,
+                    }),
+                  },
+                  {
+                    path: 'perfil',
+                    lazy: async () => ({
+                      Component: (await pageLoaders.profile()).ProfilePage,
+                    }),
+                  },
+                  {
+                    path: 'calendario',
+                    lazy: async () => ({
+                      Component: (await pageLoaders.calendar()).CalendarPage,
+                    }),
+                  },
+                  {
+                    path: 'integracoes',
+                    lazy: async () => ({
+                      Component: (await pageLoaders.integrations())
+                        .IntegrationsPage,
+                    }),
+                  },
+                  {
+                    path: 'despesas',
+                    lazy: async () => ({
+                      Component: (await pageLoaders.expenses()).ExpensesPage,
+                    }),
+                  },
+                  {
+                    path: 'cofrinho',
+                    lazy: async () => ({
+                      Component: (await pageLoaders.piggy()).PiggyPage,
+                    }),
+                  },
+                  {
+                    path: 'entradas',
+                    lazy: async () => ({
+                      Component: (await pageLoaders.income()).IncomePage,
+                    }),
+                  },
+                  {
+                    path: 'moedas',
+                    lazy: async () => ({
+                      Component: (await pageLoaders.currencies())
+                        .CurrenciesPage,
+                    }),
+                  },
+                  {
+                    path: 'patrimonio',
+                    lazy: async () => ({
+                      Component: (await pageLoaders.patrimony()).PatrimonyPage,
+                    }),
+                  },
+                  { path: '*', element: <NotFoundPage /> },
+                ],
               },
-              {
-                path: 'perfil',
-                lazy: async () => ({
-                  Component: (await import('@/pages/profile-page')).ProfilePage,
-                }),
-              },
-              {
-                path: 'calendario',
-                lazy: async () => ({
-                  Component: (await import('@/pages/calendar-page'))
-                    .CalendarPage,
-                }),
-              },
-              {
-                path: 'integracoes',
-                lazy: async () => ({
-                  Component: (await import('@/pages/integrations-page'))
-                    .IntegrationsPage,
-                }),
-              },
-              {
-                path: 'despesas',
-                lazy: async () => ({
-                  Component: (await import('@/pages/expenses-page'))
-                    .ExpensesPage,
-                }),
-              },
-              {
-                path: 'cofrinho',
-                lazy: async () => ({
-                  Component: (await import('@/pages/piggy-page')).PiggyPage,
-                }),
-              },
-              {
-                path: 'entradas',
-                lazy: async () => ({
-                  Component: (await import('@/pages/income-page')).IncomePage,
-                }),
-              },
-              {
-                path: 'moedas',
-                lazy: async () => ({
-                  Component: (await import('@/pages/currencies-page'))
-                    .CurrenciesPage,
-                }),
-              },
-              {
-                path: 'patrimonio',
-                lazy: async () => ({
-                  Component: (await import('@/pages/patrimony-page'))
-                    .PatrimonyPage,
-                }),
-              },
-              { path: '*', element: <NotFoundPage /> },
             ],
           },
         ],

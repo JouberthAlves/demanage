@@ -61,6 +61,13 @@ export function QuickEntryDialog({
 }: QuickEntryDialogProps) {
   const q = useQuickEntry({ open, text, onTextChange });
   const inputRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const inputId = useId();
   const problemId = useId();
 
@@ -100,13 +107,19 @@ export function QuickEntryDialog({
             event.preventDefault();
           }
         }}
-        className='top-4 max-h-[calc(100dvh-2rem)] translate-y-0 gap-4 overflow-x-hidden overflow-y-auto rounded-xl bg-background p-4 motion-reduce:animate-none sm:top-[12dvh] sm:max-h-[84dvh] sm:max-w-md sm:p-5'
+        className='top-4 max-h-[calc(100dvh-2rem)] translate-y-0 gap-4 overflow-x-hidden overflow-y-auto rounded-xl bg-background p-4 sm:top-[12dvh] sm:max-h-[84dvh] sm:max-w-md sm:p-5'
       >
         <form
           onSubmit={(event) => {
             event.preventDefault();
             void q.save().then((saved) => {
               if (saved) inputRef.current?.focus();
+              // An expired session took the whole app, and the text, away.
+              else if (!mountedRef.current) {
+                toast.error(
+                  'Sua sessão expirou. Entre de novo e repita o lançamento.',
+                );
+              }
               // Closed by the back button while saving: say it outside too.
               else if (!inputRef.current) {
                 toast.error(

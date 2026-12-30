@@ -17,6 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { getApiErrorMessage, getApiErrorStatus } from '@/lib/api-error';
+import { preloadDashboard } from '@/lib/page-loaders';
 import { useAuthStore } from '@/stores/auth-store';
 
 export function RegisterPage() {
@@ -41,12 +42,19 @@ export function RegisterPage() {
 
   useEffect(() => {
     void fetchMe();
+    preloadDashboard();
   }, [fetchMe]);
 
   if (isLoading) return <AuthLoading />;
 
   if (isAuthenticated && !recoveryCode) {
-    return <Navigate to='/' replace />;
+    // The next page may still be downloading.
+    return (
+      <>
+        <AuthLoading />
+        <Navigate to='/' replace />
+      </>
+    );
   }
 
   async function handleSubmit(event: React.FormEvent) {
