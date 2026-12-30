@@ -11,6 +11,7 @@ import {
   chargesTotalDecimal,
   type CycleWindow,
   lateOneOffsDecimal,
+  preCreationOneOffsDecimal,
 } from '@/lib/billing/charges';
 import { currentCycleWindow } from '@/lib/billing/cycle-window';
 import { parseObligationVersions } from '@/lib/billing/obligation-versions';
@@ -86,7 +87,8 @@ export async function assertCardsForSplits(args: {
  * Amount already committed on each card in the cycle that is open now:
  * every charge dated after the last invoice up to the NEXT closing (so a
  * monthly/weekly charge later in the cycle still reserves limit), plus late
- * one-off adjustments that the next invoice will pick up.
+ * one-off adjustments that the next invoice will pick up, including, before
+ * the first closing, one-offs dated before the card was registered.
  */
 export async function getCommittedByCard(args: {
   userId: string;
@@ -124,8 +126,10 @@ export async function getCommittedByCard(args: {
     const window = currentCycleWindow(card, todayKey);
     const periodStartKey = window.periodStartKey;
     const cycleAmount = chargesTotalDecimal(billable, card.id, window);
-    const lateAdjustment =
-      card.lastInvoicedOn && card.lastBillingProcessedAt
+    // The first closing also takes one-offs older than the card itself.
+    const lateAdjustment = !card.lastInvoicedOn
+      ? preCreationOneOffsDecimal(billable, card.id, card.createdAt)
+      : card.lastBillingProcessedAt
         ? lateOneOffsDecimal(
             billable,
             card.id,

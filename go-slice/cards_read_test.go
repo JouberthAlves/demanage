@@ -120,6 +120,40 @@ func TestCardReadCommitmentCountsSplitRecurringAndLateOneOffChargesInSaoPaulo(t 
 	}
 }
 
+func TestCardReadCommitmentCountsPurchasesOlderThanTheCardUntilTheFirstClosing(t *testing.T) {
+	cardID := "card-a"
+	purchase := func(day string) cardReadExpense {
+		return cardReadExpense{
+			Amount:     money(50000),
+			Frequency:  "unica",
+			OccurredAt: cardReadTimePtr(day + "T15:00:00.000Z"),
+			CreatedAt:  cardReadTime("2026-12-14T15:00:00.000Z"),
+			CardID:     &cardID,
+		}
+	}
+	card := cardReadRecord{
+		ID: cardID, ClosingDay: 20, CreatedAt: cardReadTime("2026-12-14T15:00:00.000Z"),
+	}
+	asOf := time.Date(2026, time.December, 14, 16, 0, 0, 0, time.UTC)
+	committed, err := committedByCardAt([]cardReadRecord{card}, []cardReadExpense{purchase("2026-12-10"), purchase("2026-12-14")}, asOf)
+	if err != nil {
+		t.Fatalf("calculate card commitment: %v", err)
+	}
+	// The one of the registration day belongs to the open cycle, once.
+	if got, want := committed[cardID], money(100000); got != want {
+		t.Fatalf("committed = %d cents, want %d cents", got, want)
+	}
+
+	card.LastInvoicedOn = cardReadTimePtr("2026-12-20T12:00:00.000Z")
+	committed, err = committedByCardAt([]cardReadRecord{card}, []cardReadExpense{purchase("2026-12-10")}, asOf.AddDate(0, 0, 7))
+	if err != nil {
+		t.Fatalf("calculate card commitment after the first closing: %v", err)
+	}
+	if got := committed[cardID]; got != 0 {
+		t.Fatalf("committed after the first closing = %d cents, want 0", got)
+	}
+}
+
 func TestCardReadCommitmentUsesHistoricalTermsAcrossSkippedClosing(t *testing.T) {
 	cardID := "card-a"
 	card := cardReadRecord{

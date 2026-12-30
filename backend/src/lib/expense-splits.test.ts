@@ -103,6 +103,32 @@ test('card commitment reserves January R$100 in January 20–February 20 open cy
   });
 });
 
+test('card commitment counts purchases older than the card until its first closing', async () => {
+  const createdAt = at('2026-12-14');
+  const newCard = (lastInvoicedOn: Date | null) => ({
+    id: 'c1', userId: 'user-1', closingDay: 20, createdAt, lastInvoicedOn,
+    lastBillingProcessedAt: null, minimumNextClosingOn: null,
+  });
+  const purchase = (id: string, day: string) => ({
+    id, amount: '500', cardId: 'c1', isInvoice: false, frequency: 'unica',
+    startsAt: null, endsAt: null, occurredAt: at(day), dueDay: null,
+    createdAt, archivedAt: null, splits: [], obligationVersions: [],
+  });
+  const committed = async (lastInvoicedOn: Date | null, days: string[], asOf: Date) =>
+    (await getCommittedByCard({
+      userId: 'user-1',
+      asOf,
+      tx: {
+        card: { findMany: async () => [newCard(lastInvoicedOn)] },
+        expense: { findMany: async () => days.map((day) => purchase(day, day)) },
+      } as unknown as Prisma.TransactionClient,
+    })).get('c1');
+
+  // The one of the registration day belongs to the open cycle, once.
+  assert.equal(await committed(null, ['2026-12-10', '2026-12-14'], at('2026-12-14')), 1000);
+  assert.equal(await committed(at('2026-12-20'), ['2026-12-10'], at('2026-12-21')), 0);
+});
+
 test('card commitment fails closed on a malformed persisted obligation snapshot', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: at('2026-02-05') });
   await assert.rejects(

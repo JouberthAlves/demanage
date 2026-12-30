@@ -490,6 +490,16 @@ func committedByCardAt(cards []cardReadRecord, expenses []cardReadExpense, asOf 
 				return nil, err
 			}
 		}
+		if card.LastInvoicedOn == nil {
+			earlier, err := cardReadPreCreationOneOffs(expenses, card.ID, card.CreatedAt, location)
+			if err != nil {
+				return nil, err
+			}
+			total, err = addCardReadMoney(total, earlier)
+			if err != nil {
+				return nil, err
+			}
+		}
 		result[card.ID] = total
 	}
 	return result, nil
@@ -737,6 +747,34 @@ func cardReadLateOneOffs(expenses []cardReadExpense, cardID, closedThrough strin
 			key = expense.OccurredAt.In(location).Format("2006-01-02")
 		}
 		if key > closedThrough {
+			continue
+		}
+		share, err := cardReadExpenseShare(expense, cardID)
+		if err != nil {
+			return 0, err
+		}
+		total, err = addCardReadMoney(total, share)
+		if err != nil {
+			return 0, err
+		}
+	}
+	return total, nil
+}
+
+// cardReadPreCreationOneOffs sums one-offs dated before the card was registered.
+// The first closing charges them, so they already take part of the limit.
+func cardReadPreCreationOneOffs(expenses []cardReadExpense, cardID string, cardCreatedAt time.Time, location *time.Location) (money, error) {
+	createdKey := cardCreatedAt.In(location).Format("2006-01-02")
+	var total money
+	for _, expense := range expenses {
+		if expense.IsInvoice || expense.Frequency != "unica" {
+			continue
+		}
+		key := expense.CreatedAt.In(location).Format("2006-01-02")
+		if expense.OccurredAt != nil {
+			key = expense.OccurredAt.In(location).Format("2006-01-02")
+		}
+		if key >= createdKey {
 			continue
 		}
 		share, err := cardReadExpenseShare(expense, cardID)
