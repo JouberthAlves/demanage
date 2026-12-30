@@ -510,6 +510,42 @@ test('without a due day a new closing day forecasts no short cycle either', () =
   assert.deepEqual(days('2027-01'), [['closing:c1:2027-01-17', '2027-01-17']]);
 });
 
+test('a card registered on its closing day closes only a month later', () => {
+  const source = {
+    cards: [
+      card({
+        closingDay: 14,
+        committed: 500,
+        createdAt: '2026-12-14T15:00:00.000Z',
+      }),
+    ],
+  };
+  assert.deepEqual(build(source), []);
+  assert.deepEqual(
+    build(source, '2027-01').map((event) => [event.day, event.amount]),
+    [['2027-01-14', 500]],
+  );
+});
+
+test('a salary filled in after the payday still counts in its first month', () => {
+  const salary = income({
+    type: 'salario',
+    amount: 4200,
+    receiveDay: 5,
+    createdAt: '2026-12-10T15:00:00.000Z',
+    salaryVersions: [{ month: '2026-12', amount: 4200, receiveDay: 5 }],
+  });
+  const days = (month: string) =>
+    build({ incomes: [salary] }, month).map((event) => [
+      event.day,
+      event.amount,
+      event.status,
+    ]);
+  assert.deepEqual(days('2026-12'), [['2026-12-05', 4200, 'done']]);
+  assert.deepEqual(days('2026-11'), []);
+  assert.deepEqual(days('2027-01'), [['2027-01-05', 4200, 'pending']]);
+});
+
 test('over 14 months every closing shows up exactly once', () => {
   const months = Array.from({ length: 14 }, (_, index) =>
     addMonths('2026-06', index),
@@ -718,7 +754,7 @@ test('a one-off income stays a forecast until it is confirmed', () => {
   assert.equal(confirmed?.status, 'done');
 });
 
-test('auto-debit forecasts stop at the goal, the target date and when paid', () => {
+test('auto-debit forecasts stop at the goal and when paid', () => {
   const amounts = (target: PiggyBank) =>
     ['2026-12', '2027-01', '2027-02', '2027-03'].map(
       (month) => build({ piggyBanks: [target] }, month)[0]?.amount ?? 0,
@@ -728,7 +764,11 @@ test('auto-debit forecasts stop at the goal, the target date and when paid', () 
     amounts(bank({ autoDebitPaidThisMonth: true, remaining: 300 })),
     [0, 200, 100, 0],
   );
-  assert.deepEqual(amounts(bank({ targetDate: '2027-01-15' })), [200, 0, 0, 0]);
+  // The backend does not stop at the target date: only the goal ends it.
+  assert.deepEqual(
+    amounts(bank({ targetDate: '2027-01-15' })),
+    [200, 200, 100, 0],
+  );
   assert.deepEqual(amounts(bank({ autoDebit: false })), [0, 0, 0, 0]);
   assert.deepEqual(
     amounts(bank({ goalAmount: null, monthlyGoal: 0, remaining: 0 })),

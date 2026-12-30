@@ -444,8 +444,17 @@ function recurringIncomeEvents(
   const waiting =
     salary && isSalaryWaitingForConfirmation(income, monthInstant);
 
+  // Same rule as the balance: the salary counts from its first month on, even
+  // when the profile was filled in after the payday.
+  const firstRate = salary
+    ? income.salaryVersions?.map((version) => version.month).sort()[0]
+    : undefined;
   return occurrencesInMonth(
-    { ...income, dayOfMonth: rate.receiveDay },
+    {
+      ...income,
+      startsAt: income.startsAt ?? (firstRate && `${firstRate}-01`),
+      dayOfMonth: rate.receiveDay,
+    },
     month,
   ).map((day) => {
     const status = confirmed
@@ -543,9 +552,14 @@ function upcomingInvoiceEvents(
   const lastInvoiced = card.lastInvoicedOn?.slice(0, 10);
   // Without the minimum, a card whose closing day just changed would forecast
   // a cycle that never closes.
+  // A card registered on its own closing day closes for the first time a month
+  // later.
+  const registeredOn = card.createdAt ? dayKeyOf(card.createdAt) : null;
   const earliestOpen = lastInvoiced
     ? addDays(lastInvoiced, MIN_CYCLE_DAYS)
-    : today;
+    : registeredOn
+      ? addDays(registeredOn, 1)
+      : today;
 
   let cursor = today.slice(0, 7);
   let closing = dayInMonth(cursor, card.closingDay);
@@ -599,12 +613,13 @@ function monthsBetween(from: MonthKey, to: MonthKey) {
   return (b.year - a.year) * 12 + (b.month - a.month);
 }
 
-/** Next automatic deposits of a piggy bank, until its goal or target date. */
+/** Next automatic deposits of a piggy bank, until its goal. */
 function autoDebitEvents(
   bank: PiggyBank,
   month: MonthKey,
   today: DayKey,
 ): CalendarEvent[] {
+  // The backend keeps debiting after the target date, until the goal is met.
   if (!bank.autoDebit || bank.archivedAt || bank.completedAt) return [];
   const currentMonth = today.slice(0, 7);
   const dueThisMonth =
@@ -614,7 +629,6 @@ function autoDebitEvents(
   if (position < 0) return [];
 
   const day = dayInMonth(month, bank.autoDebitDay);
-  if (bank.targetDate && day > bank.targetDate.slice(0, 10)) return [];
   const monthly = toCents(bank.monthlyGoal);
   const cents = Math.min(monthly, toCents(bank.remaining) - monthly * position);
   if (monthly <= 0 || cents <= 0) return [];
