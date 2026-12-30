@@ -47,7 +47,12 @@ export function App() {
       <SessionQueryProvider key={sessionRevision}>
         <RouterProvider router={router} />
       </SessionQueryProvider>
-      <Toaster richColors theme='dark' />
+      <Toaster
+        richColors
+        theme='dark'
+        // Above the phone bar, so a message never covers its "+" button.
+        mobileOffset={{ bottom: 'calc(env(safe-area-inset-bottom) + 5rem)' }}
+      />
     </TooltipProvider>
   );
 }

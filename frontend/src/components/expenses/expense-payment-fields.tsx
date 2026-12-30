@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { EXPENSE_FIELD_IDS, type PayMode } from '@/lib/expense-form';
+import { EXPENSE_FIELD_IDS, NO_CARD, type PayMode } from '@/lib/expense-form';
 import { formatCurrency } from '@/lib/format';
 
 import { ExpenseSplitCardFields } from './expense-split-card-fields';
@@ -57,7 +57,7 @@ function SingleCardField({ f }: { f: ExpenseFormApi }) {
         Cartão
       </Label>
       <Select
-        value={f.form.cardId}
+        value={f.form.cardId === NO_CARD ? '' : f.form.cardId}
         onValueChange={(cardId) => {
           if (cardId) f.patch({ cardId });
         }}

@@ -1,42 +1,54 @@
 import { NavLink } from 'react-router';
+import { Plus } from 'lucide-react';
 
-import { APP_NAV_ITEMS } from '@/components/layout/nav-items';
-import { cn } from '@/lib/utils';
+import { AppMoreSheet } from '@/components/layout/app-more-sheet';
+import {
+  type AppNavItem,
+  BOTTOM_NAV_END,
+  BOTTOM_NAV_START,
+} from '@/components/layout/nav-items';
 
-export function AppBottomNav() {
+const SLOT =
+  'flex size-full items-center justify-center text-[11px] text-muted-foreground transition-[transform,color] duration-150 outline-none select-none min-[360px]:text-xs focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4 active:scale-95 aria-[current]:font-medium aria-[current]:text-foreground motion-reduce:transition-none motion-reduce:active:scale-100';
+
+function BottomNavLink({ to, label, end }: AppNavItem) {
+  return (
+    <li>
+      <NavLink to={to} end={end} className={SLOT}>
+        {label}
+      </NavLink>
+    </li>
+  );
+}
+
+export function AppBottomNav({ onQuickEntry }: { onQuickEntry: () => void }) {
   return (
     <nav
-      className='fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur md:hidden'
+      aria-label='Principal'
+      className='fixed inset-x-0 bottom-0 z-40 bg-card md:hidden'
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      <ul className='flex h-16 overflow-x-auto overscroll-x-contain'>
-        {APP_NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <li key={item.to} className='min-w-[72px] flex-1'>
-              <NavLink
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  cn(
-                    'relative flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium text-muted-foreground transition-colors',
-                    isActive && 'text-foreground',
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    {isActive ? (
-                      <span className='absolute top-0 h-0.5 w-8 rounded-full bg-neon-amber' />
-                    ) : null}
-                    <Icon className={cn('size-5', isActive && 'text-neon-amber')} />
-                    <span className='max-w-[68px] truncate'>{item.label}</span>
-                  </>
-                )}
-              </NavLink>
-            </li>
-          );
-        })}
+      <ul className='grid h-16 grid-cols-5'>
+        {BOTTOM_NAV_START.map((item) => (
+          <BottomNavLink key={item.to} {...item} />
+        ))}
+        <li className='flex items-center justify-center'>
+          <button
+            type='button'
+            aria-label='Lançar despesa ou entrada'
+            aria-haspopup='dialog'
+            onClick={onQuickEntry}
+            className='flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card active:scale-90 motion-reduce:transition-none motion-reduce:active:scale-100'
+          >
+            <Plus aria-hidden className='size-6' />
+          </button>
+        </li>
+        {BOTTOM_NAV_END.map((item) => (
+          <BottomNavLink key={item.to} {...item} />
+        ))}
+        <li>
+          <AppMoreSheet className={SLOT} />
+        </li>
       </ul>
     </nav>
   );

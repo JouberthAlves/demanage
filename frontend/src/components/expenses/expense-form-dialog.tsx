@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { EXPENSE_FREQUENCY_LABELS } from '@/data/labels';
-import { expenseCategoryOptions } from '@/lib/expense-form';
+import { expenseCategoryOptions, type ExpenseFormState } from '@/lib/expense-form';
 import type { RecurringExpense } from '@/types/finance';
 
 import {
@@ -30,17 +30,36 @@ type ExpenseFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   expense: RecurringExpense | null;
+  /** Starting values of a new expense (ignored while editing). */
+  initial?: ExpenseFormState;
+  onSaved?: () => void;
+  /** Where focus goes on close, when not back to what opened it. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
-type ExpenseFormBodyProps = {
-  expense: RecurringExpense | null;
+type ExpenseFormBodyProps = Pick<
+  ExpenseFormDialogProps,
+  'expense' | 'initial' | 'onSaved'
+> & {
   onClose: () => void;
 };
 
 // Mounted fresh every time the dialog content opens (Radix unmounts closed
 // content), so the form state is initialised from props, not reset by effects.
-function ExpenseFormBody({ expense, onClose }: ExpenseFormBodyProps) {
-  const f = useExpenseForm({ expense, onDone: onClose });
+function ExpenseFormBody({
+  expense,
+  initial,
+  onSaved,
+  onClose,
+}: ExpenseFormBodyProps) {
+  const f = useExpenseForm({
+    expense,
+    initial,
+    onDone: () => {
+      onSaved?.();
+      onClose();
+    },
+  });
 
   return (
     <>
@@ -111,13 +130,21 @@ export function ExpenseFormDialog({
   open,
   onOpenChange,
   expense,
+  initial,
+  onSaved,
+  onCloseAutoFocus,
 }: ExpenseFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='max-h-[min(90dvh,720px)] overflow-x-hidden overflow-y-auto rounded-xl sm:max-w-md'>
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className='max-h-[min(90dvh,720px)] overflow-x-hidden overflow-y-auto rounded-xl sm:max-w-md'
+      >
         <ExpenseFormBody
           key={expense?.id ?? 'new'}
           expense={expense}
+          initial={initial}
+          onSaved={onSaved}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>

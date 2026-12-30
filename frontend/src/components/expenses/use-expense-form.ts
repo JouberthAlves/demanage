@@ -23,18 +23,26 @@ import type { ExpenseFrequency, RecurringExpense } from '@/types/finance';
 
 type UseExpenseFormArgs = {
   expense: RecurringExpense | null;
+  /** Starting values of a new expense, instead of the blank form. */
+  initial?: ExpenseFormState;
   onDone: () => void;
 };
 
 /** State, derived values and submit handler of the expense form. */
-export function useExpenseForm({ expense, onDone }: UseExpenseFormArgs) {
+export function useExpenseForm({
+  expense,
+  initial,
+  onDone,
+}: UseExpenseFormArgs) {
   const now = useFinancialNow();
   const cards = useCardList();
   const createExpense = useCreateExpense();
   const updateExpense = useUpdateExpense();
 
   const [form, setForm] = useState<ExpenseFormState>(() =>
-    expense ? formFromExpense(expense, now) : emptyExpenseForm(now),
+    expense
+      ? formFromExpense(expense, now)
+      : (initial ?? emptyExpenseForm(now)),
   );
   const [error, setError] = useState<FormFieldError | null>(null);
 

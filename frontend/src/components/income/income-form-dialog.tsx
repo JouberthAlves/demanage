@@ -19,7 +19,11 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { INCOME_FREQUENCY_LABELS } from '@/data/labels';
-import { INCOME_FIELD_IDS, incomeTypeOptions } from '@/lib/income-form';
+import {
+  INCOME_FIELD_IDS,
+  type IncomeFormState,
+  incomeTypeOptions,
+} from '@/lib/income-form';
 import type { Income } from '@/types/finance';
 
 import { type IncomeFormApi, useIncomeForm } from './use-income-form';
@@ -36,6 +40,11 @@ type IncomeFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   income: Income | null;
+  /** Starting values of a new income (ignored while editing). */
+  initial?: IncomeFormState;
+  onSaved?: () => void;
+  /** Where focus goes on close, when not back to what opened it. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 function IncomeOneOffDate({ f }: { f: IncomeFormApi }) {
@@ -65,12 +74,20 @@ function IncomeOneOffDate({ f }: { f: IncomeFormApi }) {
 // content), so the form state is initialised from props, not reset by effects.
 function IncomeFormBody({
   income,
+  initial,
+  onSaved,
   onClose,
-}: {
-  income: Income | null;
+}: Pick<IncomeFormDialogProps, 'income' | 'initial' | 'onSaved'> & {
   onClose: () => void;
 }) {
-  const f = useIncomeForm({ income, onDone: onClose });
+  const f = useIncomeForm({
+    income,
+    initial,
+    onDone: () => {
+      onSaved?.();
+      onClose();
+    },
+  });
   const { form } = f;
 
   return (
@@ -200,13 +217,21 @@ export function IncomeFormDialog({
   open,
   onOpenChange,
   income,
+  initial,
+  onSaved,
+  onCloseAutoFocus,
 }: IncomeFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='max-h-[min(90dvh,720px)] overflow-y-auto rounded-xl sm:max-w-md'>
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className='max-h-[min(90dvh,720px)] overflow-y-auto rounded-xl sm:max-w-md'
+      >
         <IncomeFormBody
           key={income?.id ?? 'new'}
           income={income}
+          initial={initial}
+          onSaved={onSaved}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>
