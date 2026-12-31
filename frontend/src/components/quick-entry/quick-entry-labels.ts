@@ -97,7 +97,7 @@ export function quickEntryRows(entry: QuickEntry, now: Date): QuickEntryRow[] {
   ];
 }
 
-/** Refused for not saying whether the money came in or went out. */
+/** Refused for its direction, or for being a bill the app already has. */
 export function kindIssueOf({ issues }: QuickEntry) {
   return issues.find(({ field }) => field === 'kind') ?? null;
 }

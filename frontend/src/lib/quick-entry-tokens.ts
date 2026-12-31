@@ -1,10 +1,20 @@
+import {
+  JOINT,
+  namedNumbers,
+  respell,
+  unglue,
+} from '@/lib/quick-entry-spelling';
+
 /** Words of a quick entry sentence, marked as readers understand them. */
 export type Token = {
   raw: string;
+  /** Usual spelling, without accents. "#42" is a number of the name. */
   norm: string;
   used: boolean;
   /** Position in the sentence, kept when only the unused ones are listed. */
   at: number;
+  /** Written without a space before the next one: "10x15". */
+  joined: boolean;
 };
 
 /** Lower case, without accents. */
@@ -19,33 +29,25 @@ export function foldName(name: string) {
   return fold(name).trim().replace(/\s+/g, ' ');
 }
 
-/** Separates what people glue together: "mercado45,90", "dia7", "89,90/mês". */
-function unglue(text: string) {
-  return (
-    text
-      // "100/mês", "100 p/mês", "100 p/ mês"
-      .replace(/(?:(^|\s)p)?\/\s*(?=(?:m[eê]s|semana)(?:\s|$))/giu, ' por ')
-      // "Rs 12", "rs12"
-      .replace(/(^|\s)rs\.?\s*(?=\d)/giu, '$1R$ ')
-      .replace(/(^|\s)(dia)(?=\d)/giu, '$1$2 ')
-      // "12x89,90", "12xR$89,90", "100+50"; "foto 3x4" is a size.
-      .replace(/(^|\s)(\d{1,3}x)(?=\d[\d.,]|r\$)/giu, '$1$2 ')
-      .replace(/(\d)\+(?=\d|r\$)/giu, '$1 + ')
-      .replace(/(\p{L})(?=(?:\d{1,3}(?:\.\d{3})+|\d+),\d{1,2}(?!\d))/gu, '$1 ')
-      // Not "1,50kg": units are short.
-      .replace(/(\d,\d{2})(?=\p{L}{3})/gu, '$1 ')
-  );
-}
-
 export function tokenize(text: string): Token[] {
-  return unglue(text)
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((raw, at) => {
-      const norm = fold(raw).replace(/^[("']+|[,;:!?.)"']+$/g, '');
-      // Loose punctuation belongs to no field and never to the name.
-      return { raw, norm, used: !/[\p{L}\p{N}$]/u.test(norm), at };
-    });
+  const words = unglue(text).split(/\s+/).filter(Boolean);
+  const bare = words.map((word) =>
+    fold(word)
+      .replace(JOINT, '')
+      .replace(/^[("']+|[,;:!?.)"']+$/g, ''),
+  );
+  const norms = bare.map((word, at) =>
+    respell(word, bare[at - 1] ?? '', bare[at + 1] ?? ''),
+  );
+  const named = namedNumbers(norms);
+  return words.map((word, at) => ({
+    raw: word.replace(JOINT, ''),
+    norm: named.has(at) ? `#${norms[at]}` : norms[at]!,
+    // Loose punctuation belongs to no field and never to the name.
+    used: !/[\p{L}\p{N}$]/u.test(norms[at]!),
+    at,
+    joined: word.endsWith(JOINT),
+  }));
 }
 
 export function consume(tokens: Token[], start: number, count = 1) {
@@ -95,6 +97,29 @@ export function wordSet(words: string) {
   return new Set(words.split(' '));
 }
 
+/**
+ * Banks people call by one word of the card's name ("no nubank" for "Nubank
+ * Ultravioleta"). Any other word could be a place: "no mercado" is not
+ * "Mercado Pago".
+ */
+const BANK_WORDS = wordSet(
+  'nubank nu roxinho inter itau bradesco santander c6 picpay neon xp btg sicoob sicredi banrisul digio',
+);
+/** Brands written like a bank when the card is not registered. */
+const CARD_BRANDS = wordSet('visa mastercard elo amex hipercard');
+
+export function isBank(word: string) {
+  return BANK_WORDS.has(word) || CARD_BRANDS.has(word);
+}
+
+const DATE_WORD =
+  /^(hoje|hj|ontem|anteontem|amanha|agora|dia|mes|semana|passad[oa]|proxim[oa]|(domingo|segunda|terca|quarta|quinta|sexta|sabado)(-feira)?|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|\d{1,2}[/-]\S+)$/;
+
+/** Says when, whatever is around it. */
+export function isDateWord(word: string) {
+  return DATE_WORD.test(word);
+}
+
 const NUMBER_WORDS = new Map([
   ['um', 1],
   ['uma', 1],
@@ -110,8 +135,14 @@ const NUMBER_WORDS = new Map([
   ['dez', 10],
   ['onze', 11],
   ['doze', 12],
+  ['treze', 13],
+  ['quatorze', 14],
+  ['catorze', 14],
   ['quinze', 15],
+  ['dezesseis', 16],
+  ['dezessete', 17],
   ['dezoito', 18],
+  ['dezenove', 19],
   ['vinte', 20],
 ]);
 
