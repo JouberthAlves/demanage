@@ -122,6 +122,13 @@ html {
   html {
     @apply font-sans;
   }
+
+  /* A focused control never stops behind the fixed phone menu. */
+  @media (width < 48rem) {
+    html {
+      scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    }
+  }
 }
 
 .neon-line-amber {

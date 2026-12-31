@@ -94,7 +94,7 @@ export function CardsSection({
           <Spinner className='size-5' />
         </div>
       ) : cards.length === 0 ? (
-        <div className='flex h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-black/20 px-6 text-center'>
+        <div className='flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-black/20 px-6 py-6 text-center'>
           <div className='flex size-12 items-center justify-center rounded-2xl bg-neon-amber/10'>
             <CreditCard className='size-6 text-neon-amber' />
           </div>

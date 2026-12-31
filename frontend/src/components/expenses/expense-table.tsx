@@ -118,7 +118,7 @@ export function ExpenseTable({
                   />
                 </TableCell>
                 <TableCell>
-                  <ExpenseCategoryBadge expense={expense} />
+                  <ExpenseCategoryBadge expense={expense} className='max-w-40' />
                 </TableCell>
                 <TableCell className={cn('text-muted-foreground', FROM_1400)}>
                   {EXPENSE_FREQUENCY_LABELS[expense.frequency]}

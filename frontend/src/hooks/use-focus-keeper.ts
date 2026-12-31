@@ -1,42 +1,76 @@
 import { useEffect } from 'react';
 
-const OPEN_LAYER =
+const LAYER = '[role=dialog],[role=alertdialog],[role=menu],[role=listbox]';
+const OPEN_DIALOG =
   '[role=dialog][data-state=open],[role=alertdialog][data-state=open]';
 
+type Held = {
+  element: HTMLElement;
+  path: string;
+  inLayer: boolean;
+  /** It was disabled while it had the focus, which takes the focus away. */
+  disabled: boolean;
+};
+
+function focus(element: HTMLElement) {
+  element.focus({ preventScroll: true });
+}
+
 /**
- * Keeps the keyboard on the page. A button that is disabled while it saves, or
- * whose line leaves the list, drops the focus on <body>, and the next Tab would
- * start from the top. The focus returns to the button once it works again or,
- * when it is gone, to the page title.
+ * Keeps the keyboard where the person was when the browser drops the focus:
+ * a button disabled while it saves gets it back, and a dialog whose opener is
+ * gone, or a new page, starts from the title. A control that just leaves the
+ * page is left alone: the browser already continues from that spot.
  */
 export function useFocusKeeper() {
   useEffect(() => {
-    let last: Element | null = null;
+    let held: Held | null = null;
+    let opener: HTMLElement | null = null;
     let timer: number | undefined;
 
-    const lost = () =>
-      last !== null && document.activeElement === document.body;
+    const isLost = () =>
+      held !== null && document.activeElement === document.body;
 
     function recover() {
-      if (!lost() || document.querySelector(OPEN_LAYER)) return;
-      const target = last?.isConnected
-        ? last
-        : document.querySelector('main h1');
-      if (!(target instanceof HTMLElement)) return;
-      if (target !== last) target.tabIndex = -1;
-      // Does nothing while the button is disabled; the next change tries again.
-      target.focus({ preventScroll: true });
+      if (!held || !isLost() || document.querySelector(OPEN_DIALOG)) return;
+      const { element, path, inLayer, disabled } = held;
+      if (element.isConnected) {
+        // Does nothing while it is disabled; the next change tries again.
+        if (disabled) focus(element);
+        return;
+      }
+      if (inLayer && opener?.isConnected) {
+        focus(opener);
+        return;
+      }
+      if (inLayer || path !== window.location.pathname) {
+        const title = document.querySelector<HTMLElement>('main h1');
+        if (!title) return;
+        title.tabIndex = -1;
+        focus(title);
+      }
+      held = null;
     }
 
     const remember = (event: Event) => {
-      last = event.target as Element;
+      const element = event.target as HTMLElement;
+      const inLayer = element.closest(LAYER) !== null;
+      held = {
+        element,
+        inLayer,
+        path: window.location.pathname,
+        disabled: false,
+      };
+      if (!inLayer) opener = element;
     };
     // A click on an empty area leaves the body focused on purpose.
     const forget = () => {
-      last = null;
+      held = null;
     };
     const observer = new MutationObserver(() => {
-      if (!lost()) return;
+      if (!held) return;
+      if (held.element.matches(':disabled')) held.disabled = true;
+      if (!isLost()) return;
       window.clearTimeout(timer);
       // A page or a dialog may have a better place, and it goes first.
       timer = window.setTimeout(recover, 60);

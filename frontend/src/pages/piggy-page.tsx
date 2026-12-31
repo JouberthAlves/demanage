@@ -136,7 +136,7 @@ export function PiggyPage() {
   }
 
   return (
-    <div className='flex flex-col gap-6'>
+    <div className='flex flex-col gap-6 *:first:mb-0'>
       <title>Cofrinho | deManage</title>
       <PageHeader
         title='Cofrinho'
@@ -283,16 +283,17 @@ export function PiggyPage() {
                   ) : null}
 
                   <div className='flex flex-wrap gap-2'>
-                    <Button size='sm' disabled={goalDone} onClick={() => openMoney(bank, 'deposit')}>
+                    <Button size='sm' aria-label={`Guardar: ${bank.name}`} disabled={goalDone} onClick={() => openMoney(bank, 'deposit')}>
                       Guardar
                     </Button>
-                    <Button size='sm' variant='secondary' disabled={bank.balance <= 0} onClick={() => openMoney(bank, 'withdraw')}>
+                    <Button size='sm' variant='secondary' aria-label={`Sacar: ${bank.name}`} disabled={bank.balance <= 0} onClick={() => openMoney(bank, 'withdraw')}>
                       Sacar
                     </Button>
-                    <Button size='sm' variant='ghost' onClick={() => openEdit(bank)}>Editar</Button>
+                    <Button size='sm' variant='ghost' aria-label={`Editar: ${bank.name}`} onClick={() => openEdit(bank)}>Editar</Button>
                     <Button
                       size='sm'
                       variant='ghost'
+                      aria-label={`${historyBankId === bank.id ? 'Ocultar histórico' : 'Histórico'}: ${bank.name}`}
                       onClick={() => setHistoryBankId((current) => (current === bank.id ? null : bank.id))}
                     >
                       {historyBankId === bank.id ? 'Ocultar histórico' : 'Histórico'}

@@ -9,7 +9,7 @@ import {
 } from '@/components/layout/nav-items';
 
 const SLOT =
-  'flex size-full items-center justify-center text-[11px] text-muted-foreground transition-[transform,color] duration-150 outline-none select-none min-[360px]:text-xs focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4 active:scale-95 aria-[current]:font-medium aria-[current]:text-foreground [&.pending]:text-foreground motion-reduce:transition-none motion-reduce:active:scale-100';
+  'flex size-full items-center justify-center text-[min(0.6875rem,15px)] text-muted-foreground transition-[transform,color] duration-150 outline-none select-none min-[360px]:text-[min(0.75rem,15px)] focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4 active:scale-95 aria-[current]:font-medium aria-[current]:text-foreground [&.pending]:text-foreground motion-reduce:transition-none motion-reduce:active:scale-100';
 
 function BottomNavLink({ to, label, end }: AppNavItem) {
   return (

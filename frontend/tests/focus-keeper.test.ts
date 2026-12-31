@@ -6,13 +6,18 @@ import { withDom } from './dom';
 
 const pay = (disabled = false) =>
   h('button', { key: 'pay', id: 'pay', disabled }, 'Já paguei');
+const confirm = h(
+  'div',
+  { key: 'dialog', role: 'dialog' },
+  h('button', { id: 'confirm' }, 'Confirmar'),
+);
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 80));
-const focused = () => document.activeElement?.id;
+const focused = () => document.activeElement?.id || 'nothing';
+const at = (id: string) => document.getElementById(id)!;
 
 async function withPage(
   run: (page: {
     show: (...content: ReactNode[]) => Promise<void>;
-    focus: (id: string) => Promise<void>;
     step: (action: () => unknown) => Promise<void>;
   }) => Promise<void>,
 ) {
@@ -28,47 +33,75 @@ async function withPage(
         await render(h(Page, { content }));
         await step(settle);
       },
-      focus: (id) => step(() => document.getElementById(id)!.focus()),
     });
   });
 }
 
-test('a focused button that leaves the page hands the focus to the title', async () => {
-  await withPage(async ({ show, focus }) => {
-    await show(pay());
-    await focus('pay');
-    await show();
-    assert.equal(focused(), 'title');
-  });
-});
-
 test('a button disabled while it saves gets the focus back', async () => {
-  await withPage(async ({ show, focus, step }) => {
+  await withPage(async ({ show, step }) => {
     await show(pay());
-    await focus('pay');
     // Browsers drop the focus of a disabled button; happy-dom does not.
-    await step(() => document.getElementById('pay')!.blur());
+    await step(() => at('pay').focus());
+    await step(() => at('pay').blur());
     await show(pay(true));
-    assert.notEqual(focused(), 'pay');
+    assert.equal(focused(), 'nothing');
     await show(pay());
     assert.equal(focused(), 'pay');
   });
 });
 
-test('a click on an empty area and an open dialog are left alone', async () => {
-  await withPage(async ({ show, focus, step }) => {
+test('a dialog whose opener is gone hands the focus to the title', async () => {
+  await withPage(async ({ show, step }) => {
+    await show(pay(), confirm);
+    await step(() => at('pay').focus());
+    await step(() => at('confirm').focus());
+    await show();
+    assert.equal(focused(), 'title');
+  });
+});
+
+test('a dialog that closes over its opener returns to it', async () => {
+  await withPage(async ({ show, step }) => {
+    await show(pay(), confirm);
+    await step(() => at('pay').focus());
+    await step(() => at('confirm').focus());
     await show(pay());
-    await focus('pay');
+    assert.equal(focused(), 'pay');
+  });
+});
+
+test('a new page starts from its title', async () => {
+  await withPage(async ({ show, step }) => {
+    await show(pay());
+    await step(() => at('pay').focus());
+    await step(() => window.history.pushState({}, '', '/entradas'));
+    await show();
+    assert.equal(focused(), 'title');
+  });
+});
+
+test('focus that was dropped on purpose is left alone', async () => {
+  await withPage(async ({ show, step }) => {
+    // "Concluído" on the iPhone keyboard blurs the field without a tap.
+    await show(pay());
+    await step(() => at('pay').focus());
+    await step(() => at('pay').blur());
+    await show(pay(), h('p', { key: 'toast' }, 'Salvo'));
+    assert.equal(focused(), 'nothing');
+
+    // A row that leaves the list: the browser continues from that spot.
+    await step(() => at('pay').focus());
+    await show();
+    assert.equal(focused(), 'nothing');
+
+    // A click on an empty area.
+    await show(pay(), confirm);
+    await step(() => at('confirm').focus());
     await step(() => {
       document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      document.getElementById('pay')!.blur();
+      at('confirm').blur();
     });
     await show();
-    assert.notEqual(focused(), 'title');
-
-    await show(pay());
-    await focus('pay');
-    await show(h('div', { key: 'd', role: 'dialog', 'data-state': 'open' }));
-    assert.notEqual(focused(), 'title');
+    assert.equal(focused(), 'nothing');
   });
 });

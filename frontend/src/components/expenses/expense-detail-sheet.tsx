@@ -106,7 +106,10 @@ function ExpenseDetails({
           <Item label='Valor atual'>{formatCurrency(expense.amount)}</Item>
         ) : null}
         <Item label='Categoria'>
-          <ExpenseCategoryBadge expense={expense} />
+          <ExpenseCategoryBadge
+            expense={expense}
+            className='h-auto [overflow-wrap:anywhere] whitespace-normal *:whitespace-normal'
+          />
         </Item>
         {expense.isInvoice ? (
           <>

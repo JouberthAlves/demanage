@@ -391,7 +391,7 @@ test('profile: any button brings back both the cards and the devices', async () 
 
 test('piggy bank: a failed refresh keeps the history, and one button brings all back', async () => {
   await withScreen(piggyPage, [], async (screen) => {
-    await screen.press('Histórico');
+    await screen.press('Histórico: Viagem');
     assert.match(screen.text(), /\+R\$ 50,00/);
     screen.down.add('/piggy-banks').add('/piggy-banks/p1/transactions');
     await act(async () => {

@@ -55,7 +55,7 @@ export function IncomeExpenseAreaChart({
       <ResponsiveContainer width='100%' height='100%'>
         <AreaChart
           data={data}
-          margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+          margin={{ top: 8, right: 14, left: 0, bottom: 0 }}
         >
           <defs>
             <linearGradient id='incomeFill' x1='0' y1='0' x2='0' y2='1'>
@@ -72,6 +72,9 @@ export function IncomeExpenseAreaChart({
             dataKey='label'
             tickLine={false}
             axisLine={false}
+            interval={0}
+            // "set. de 26" only fits as "set"; the tooltip has the year.
+            tickFormatter={(label) => String(label).slice(0, 3)}
             tick={{ fill: '#a3a3a3', fontSize: 12 }}
           />
           <YAxis

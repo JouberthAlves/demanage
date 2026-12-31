@@ -95,6 +95,7 @@ export function CurrencyHistoryChart({
           axisLine={false}
           tickMargin={8}
           minTickGap={28}
+          tick={{ fill: '#a3a3a3', fontSize: 12 }}
           tickFormatter={formatAxisDate}
         />
         <YAxis
@@ -104,6 +105,7 @@ export function CurrencyHistoryChart({
           tickMargin={4}
           domain={yDomain}
           padding={{ top: 8, bottom: 4 }}
+          tick={{ fill: '#a3a3a3', fontSize: 12 }}
           tickFormatter={(value) => formatAxisValue(Number(value))}
         />
         <ChartTooltip

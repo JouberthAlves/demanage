@@ -61,7 +61,7 @@ export function IncomeTable({
                   <StatusNote note={status.note} className='mt-0.5' />
                 </TableCell>
                 <TableCell>
-                  <IncomeTypeBadge income={income} />
+                  <IncomeTypeBadge income={income} className='max-w-40' />
                 </TableCell>
                 <TableCell className='text-muted-foreground max-xl:hidden'>
                   {INCOME_FREQUENCY_LABELS[income.frequency]}

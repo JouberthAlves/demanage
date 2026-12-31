@@ -41,7 +41,7 @@ export function DayPanel({
       <div
         ref={headerRef}
         aria-live='polite'
-        className='scroll-mb-60 md:scroll-mb-40'
+        className='scroll-mb-40'
       >
         <h2 id='calendar-day-title' className='text-base font-semibold'>
           {formatLongDay(day)}

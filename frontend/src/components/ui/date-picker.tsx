@@ -26,6 +26,13 @@ type DatePickerProps = {
   ariaDescribedBy?: string;
 };
 
+// The locale writes "sab", and the calendar page "sáb".
+const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+function formatWeekdayName(date: Date) {
+  return WEEKDAYS[date.getDay()] ?? '';
+}
+
 function parseDateValue(value: string): Date | undefined {
   if (!value.trim()) return undefined;
   const [year, month, day] = value.split('-').map(Number);
@@ -72,7 +79,7 @@ export function DatePicker({
             aria-describedby={ariaDescribedBy}
             data-empty={!selected}
             className={cn(
-              'w-full justify-start rounded-lg border-transparent bg-input/50 px-3 font-normal hover:bg-input/70 focus-visible:ring-1 focus-visible:ring-offset-0',
+              'w-full justify-start rounded-lg border-transparent bg-input/50 px-3 font-normal hover:bg-input/70 dark:bg-input/50 dark:hover:bg-input/70 focus-visible:ring-1 focus-visible:ring-offset-0',
               !selected && 'text-muted-foreground',
               allowClear && selected && 'pr-9 max-md:pr-11',
             )}
@@ -102,6 +109,7 @@ export function DatePicker({
         ) : null}
       </div>
       <PopoverContent
+        aria-label='Escolher data'
         align='start'
         collisionPadding={8}
         className='w-auto rounded-2xl border border-border bg-popover p-0'
@@ -112,6 +120,7 @@ export function DatePicker({
           selected={selected}
           defaultMonth={selected}
           captionLayout='dropdown'
+          formatters={{ formatWeekdayName }}
           startMonth={new Date(new Date().getFullYear() - 5, 0)}
           endMonth={new Date(new Date().getFullYear() + 15, 11)}
           disabled={[
