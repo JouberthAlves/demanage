@@ -26,7 +26,7 @@ export function ProfileSummary({
           <h2 className='text-2xl font-semibold tracking-tight sm:text-3xl'>
             {user?.name || 'Usuário'}
           </h2>
-          <p className='max-w-md text-sm text-muted-foreground'>
+          <p className='max-w-md text-sm text-pretty text-muted-foreground'>
             {user?.notes?.trim()
               ? user.notes
               : 'Configure salário e cartões para acompanhar o mês com mais clareza.'}

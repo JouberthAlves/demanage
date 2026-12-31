@@ -65,7 +65,7 @@ export function CardsSection({
       <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
         <div>
           <h2 className='text-lg font-medium'>Cartões</h2>
-          <p className='text-sm text-muted-foreground'>
+          <p className='text-sm text-pretty text-muted-foreground'>
             Vincule despesas recorrentes e acompanhe o limite.
           </p>
         </div>

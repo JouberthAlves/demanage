@@ -64,7 +64,8 @@ export function QuickEntryResult({
             amountIssue?.missing ? 'text-muted-foreground' : 'text-rose-400',
           )}
         >
-          {amountIssue?.message}
+          {/* "R$" and its number stay on the same line. */}
+          {amountIssue?.message.replace(/R\$ /g, 'R$\u00a0')}
         </p>
       )}
       <p
