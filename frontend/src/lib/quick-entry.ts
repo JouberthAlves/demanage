@@ -7,7 +7,6 @@ import {
 } from '@/lib/quick-entry-amount';
 import {
   ALREADY_STARTED,
-  looseMonthAtEnd,
   monthNumber,
   NOT_IN_FUTURE,
   readDate,
@@ -15,15 +14,17 @@ import {
   resolveOneOffDate,
   resolveStart,
 } from '@/lib/quick-entry-date';
-import { readDirection } from '@/lib/quick-entry-kind';
+import { readDoubts } from '@/lib/quick-entry-doubts';
+import { readDirection, SPENT } from '@/lib/quick-entry-kind';
 import { isTypo } from '@/lib/quick-entry-spelling';
 import {
   consume,
+  dropPhrases,
   foldName,
   isBank,
-  isDateWord,
   leadInStart,
   matches,
+  phrase,
   phraseAt,
   type Token,
   tokenize,
@@ -93,11 +94,6 @@ const CARD_LEAD_INS = wordSet(
 const CARD_CUES = wordSet('cartao credito debito no na pelo pela com via');
 /** Words in a card's name that nobody writes in the sentence. */
 const CARD_FILLERS = wordSet('cartao banco credito de do da');
-const PIX_LEAD_INS = wordSet('no na via por pelo com em o de um');
-/** "paguei o boleto 200" is what was paid, "no boleto" is how. */
-const SLIP_LEAD_INS = wordSet('no via por pelo em com');
-const DEBIT_LEAD_INS = wordSet('no na via por pelo com em o de cartao');
-
 type CardMatch = {
   card: Card;
   start: number;
@@ -105,6 +101,7 @@ type CardMatch = {
   /** Written as a payment ("no nubank"), not just mentioned ("nubank"). */
   cued: boolean;
   debit: boolean;
+  credit: boolean;
   length: number;
 };
 
@@ -114,97 +111,97 @@ function cardWords(card: Card) {
   return distinctive.length > 0 ? distinctive : words;
 }
 
+/** Every way to write each card, whole names first. */
+function cardNames(cards: Card[]) {
+  const whole = cards.map((card) => ({
+    card,
+    words: cardWords(card),
+    /** One word of it, enough for a bank or after "cartão": "no c6". */
+    part: false,
+  }));
+  const parts = whole.flatMap(({ card, words }) =>
+    words
+      .filter(
+        (word) =>
+          whole.filter((other) => other.words.includes(word)).length === 1,
+      )
+      .map((word) => ({ card, words: [word], part: words.length > 1 })),
+  );
+  // "mercadopago"
+  const glued = whole.map((it) => ({ ...it, words: [it.words.join('')] }));
+  return [...whole, ...glued, ...parts.filter(({ part }) => part)];
+}
+
 function cardMatchAt(
   tokens: Token[],
-  card: Card,
+  { card, words, part }: ReturnType<typeof cardNames>[number],
   index: number,
-  words: string[],
 ): CardMatch | null {
   if (!matches(tokens, index, words)) return null;
   const start = leadInStart(tokens, index, CARD_LEAD_INS);
   const leadIn = tokens.slice(start, index).map(({ norm }) => norm);
+  const end = index + words.length;
+  const after = phraseAt(tokens, end, 2);
+  const before = wordAt(tokens, start - 1);
+  const saidCard = leadIn.some((word) => /^(cartao|credito)$/.test(word));
+  if (part && !saidCard && !isBank(words[0]!)) return null;
   const cued = leadIn.some((word) => CARD_CUES.has(word));
-  // "jogo do Inter" talks about something else.
-  if (!cued && (leadIn.length > 0 || !/[a-z]/.test(words.join('')))) {
-    return null;
-  }
-  // "fatura nubank" is the bill, not a purchase on it; "presente pro Inter",
-  // and "hotel em Porto Seguro" and "Inter x Grêmio" are no payment either.
-  const about = /^(fatura|boleto|pro|pra|para|ao|contra|em)$/;
-  if (!cued && about.test(wordAt(tokens, start - 1))) return null;
-  if (!cued && isMatch(tokens, start, index + words.length)) return null;
-  // "camisa Inter de Milão", but not "tv 10x nubank de 150"
-  if (
-    !cued &&
-    wordAt(tokens, index + words.length) === 'de' &&
-    /^[a-z]/.test(wordAt(tokens, index + words.length + 1))
-  ) {
-    return null;
-  }
+  // "mercado 89 banco do brasil", "mercado 60 banco inter"
+  const bank = leadIn[0] === 'banco' && isAfterValue(tokens, start);
+  // "jogo do Inter" talks about something else, as do "fatura nubank", "hotel
+  // em Porto Seguro", "Inter x Grêmio" and "camisa Inter de Milão".
+  const about =
+    (leadIn.length > 0 && !bank) ||
+    !/[a-z]/.test(words.join('')) ||
+    /^(fatura|boleto|conta|pro|pra|para|ao|contra|em)$/.test(before) ||
+    /^(x|de) [a-z]/.test(after) ||
+    (before === 'x' && /^[a-z]/.test(wordAt(tokens, start - 2)));
+  if (!cued && about) return null;
   // "nubank débito", "nubank no crédito"
-  let end = index + words.length;
-  const mode = wordAt(tokens, end) === 'no' ? end + 1 : end;
-  const written = wordAt(tokens, mode);
-  if (written === 'debito' || written === 'credito') end = mode + 1;
+  const mode = /^(?:no )?(debito|credito)(?= |$)/.exec(after);
+  const said = [...leadIn, mode?.[1]];
   return {
     card,
     start,
-    end,
+    end: end + (mode?.[0].split(' ').length ?? 0),
     cued,
-    debit: leadIn.includes('debito') || written === 'debito',
-    length: words.length,
+    debit: said.includes('debito'),
+    credit: said.includes('credito'),
+    length: part ? 0 : words.length,
   };
 }
 
-/** "Inter x Grêmio", but not "em 3 x nubank". */
-function isMatch(tokens: Token[], start: number, end: number) {
+/** Written between what was bought and the value, by a name with two uses. */
+function isPartOfThing(tokens: Token[], { start, end }: CardMatch) {
+  const name = tokens[end - 1]!.norm;
+  const valued = tokens.slice(end).some(({ norm }) => /^(r\$|\d)/.test(norm));
   return (
-    (wordAt(tokens, end) === 'x' && /^[a-z]/.test(wordAt(tokens, end + 1))) ||
-    (wordAt(tokens, start - 1) === 'x' &&
-      /^[a-z]/.test(wordAt(tokens, start - 2)))
+    (name === 'inter' || !isBank(name)) &&
+    /^[a-z]/.test(wordAt(tokens, start - 1)) &&
+    !isAfterValue(tokens, start) &&
+    valued
   );
 }
 
 function findCard(tokens: Token[], cards: Card[]): CardMatch | null {
-  const found: CardMatch[] = [];
-  for (const card of cards) {
-    const words = cardWords(card);
-    for (const index of tokens.keys()) {
-      const match = cardMatchAt(tokens, card, index, words);
-      if (match) found.push(match);
-    }
-  }
-  if (found.length > 0) {
-    return found.sort(
-      (a, b) =>
-        Number(b.cued) - Number(a.cued) ||
-        b.length - a.length ||
-        Number(a.card.expired ?? false) - Number(b.card.expired ?? false) ||
-        b.start - a.start,
-    )[0]!;
-  }
-
-  // Part of the name, when only one card fits: "no c6", "mercado 80 c6".
-  for (const [index, { norm }] of tokens.entries()) {
-    const saidCard = /^(cartao|credito)$/.test(
-      wordAt(tokens, leadInStart(tokens, index, wordSet('do da de')) - 1),
-    );
-    if (!saidCard && !isBank(norm)) continue;
-    const fitting = cards.filter((card) => cardWords(card).includes(norm));
-    const [card] = fitting;
-    if (!card || fitting.length > 1) continue;
-    const match = cardMatchAt(tokens, card, index, [norm]);
-    if (match?.cued || (match && isBank(norm))) return match;
-  }
-  return null;
+  const found = cardNames(cards).flatMap((name) =>
+    [...tokens.keys()].flatMap((at) => cardMatchAt(tokens, name, at) ?? []),
+  );
+  const [best] = found.sort(
+    (a, b) =>
+      Number(b.length > 0) - Number(a.length > 0) ||
+      Number(b.cued) - Number(a.cued) ||
+      b.length - a.length ||
+      Number(a.card.expired ?? false) - Number(b.card.expired ?? false) ||
+      b.start - a.start,
+  );
+  return best ?? null;
 }
 
 /** "mercado 50 cartão", "água 78 boleto", "tv 100 em 3x ontem cartão" */
 function isAfterValue(tokens: Token[], index: number) {
-  let at = index - 1;
-  while (tokens[at]?.used) at -= 1;
   return /^(r\$)?[\d.,]*\dx?$|^(reais|mil|centavos|x|vez|vezes|parcelas?|prestac(ao|oes)|juros)$/.test(
-    wordAt(tokens, at),
+    wordAt(tokens, index - 1),
   );
 }
 
@@ -225,112 +222,67 @@ function standsAlone(tokens: Token[], index: number) {
   );
 }
 
+const CASH = phrase(
+  '(?<lead>((no|na|via|por|pelo|com|em|o|de|um|cartao) )*)(?<way>pix|debito|dinheiro|especie|boleto|transferencia|ted)( (d[oae] |n[oa] )?(?<bank>\\S+))?',
+);
+
 /** "pix", "no débito", "em dinheiro": anything that is not a credit card. */
 function readCashPayment(tokens: Token[]): 'pix' | 'unspecified' | null {
-  for (const [index, { norm, used }] of tokens.entries()) {
-    const inFull = phraseAt(tokens, index, 2) === 'a vista';
-    if (inFull) {
-      // Says there are no installments; the way it was paid may follow.
-      consume(tokens, index, 2);
-      continue;
-    }
-    if (
-      used ||
-      !/^(pix|debito|dinheiro|especie|boleto|transferencia|ted)$/.test(norm)
-    ) {
-      continue;
-    }
-    const start = leadInStart(
-      tokens,
-      index,
-      norm === 'debito'
-        ? DEBIT_LEAD_INS
-        : /^(pix|dinheiro|especie)$/.test(norm)
-          ? PIX_LEAD_INS
-          : SLIP_LEAD_INS,
-    );
-    const alone = /^(debito|dinheiro)$/.test(norm)
-      ? standsAlone(tokens, index)
-      : isAfterValue(tokens, index) && !/^d/.test(wordAt(tokens, index + 1));
-    if (norm !== 'pix' && start === index && !alone) continue;
+  // Says there are no installments; the way it was paid may follow.
+  dropPhrases(tokens, phrase('a vista'));
+  for (const start of tokens.keys()) {
+    const found = CASH.exec(phraseAt(tokens, start, 7));
+    if (!found || wordAt(tokens, start) === '') continue;
+    const { lead = '', way = '', bank = '' } = found.groups!;
+    const led = lead.split(' ').length - 1;
+    const at = start + led;
+    // "paguei o boleto 200" is what was paid, "no boleto" is how.
+    const slip = /^(boleto|transferencia|ted)$/.test(way);
+    const cued = slip ? /(no|via|por|pelo|em|com) $/.test(lead) : led > 0;
+    const alone = slip
+      ? isAfterValue(tokens, at) && !/^d/.test(wordAt(tokens, at + 1))
+      : standsAlone(tokens, at);
+    if (way !== 'pix' && !cued && !alone) continue;
     // "no débito do Itaú", "débito automático"
-    const bank = leadInEnd(tokens, index + 1);
-    const more = wordAt(tokens, bank);
-    const end = isBank(more) || more === 'automatico' ? bank + 1 : index + 1;
-    consume(tokens, start, end - start);
-    return norm === 'pix' ? 'pix' : 'unspecified';
+    const more = isBank(bank) || bank === 'automatico';
+    const words = more ? found[0].split(' ').length : led + 1;
+    consume(tokens, start, words);
+    return way === 'pix' ? 'pix' : 'unspecified';
   }
   return null;
 }
 
-/** Past "do", "da" or "no", when there is one. */
-function leadInEnd(tokens: Token[], index: number) {
-  return /^(d[oae]|n[oa])$/.test(wordAt(tokens, index)) ? index + 1 : index;
-}
-
-/**
- * "no cartão" / "no crédito" without saying which one, or saying one that is
- * not registered ("no Itaú", "no cartão da minha mãe").
- */
-function readUnnamedCard(tokens: Token[]): 'any' | 'unknown' | null {
+/** "no cartão", "no crédito", without saying which one. */
+function readUnnamedCard(tokens: Token[]) {
   for (const [index, { norm, used }] of tokens.entries()) {
     if (used || (norm !== 'cartao' && norm !== 'credito')) continue;
     const start = leadInStart(tokens, index, wordSet('no na pelo com o'));
     const cued = tokens
       .slice(start, index)
       .some((token) => /^(no|na|pelo|com)$/.test(token.norm));
-    const bank = wordAt(tokens, leadInEnd(tokens, index + 1));
-    const about = /^(fatura|boleto|anuidade|taxa|juros)$/.test(
-      wordAt(tokens, leadInStart(tokens, index, wordSet('do da de')) - 1),
-    );
-    if (!cued && !standsAlone(tokens, index) && (about || !isBank(bank))) {
-      continue;
-    }
-    let end = index + 1;
-    if (matches(tokens, end, ['de', 'credito'])) end += 2;
-    // "no cartão de ônibus" is what was bought, not how it was paid.
-    else if (
-      wordAt(tokens, end) === 'de' &&
-      !/^(r\$|\d)/.test(wordAt(tokens, end + 1))
-    ) {
-      continue;
-    }
-    const owner = leadInEnd(tokens, end);
-    const named = wordAt(tokens, owner);
-    // "cartão nu", but not "cartão ontem" nor "cartão em 3x"
-    const nickname =
-      norm === 'cartao' &&
-      isAfterValue(tokens, index) &&
-      !/^(em|no|na|e|a|o|x|com|por|pra|para|pix|sem|todo|toda)$/.test(named) &&
-      !isDateWord(named);
-    const unknown =
-      isBank(named) ||
-      ((owner > end || nickname) &&
-        /^[a-z]/.test(named) &&
-        wordAt(tokens, end) !== 'de');
-    if (unknown) {
-      end = owner + 1;
-      // "da minha mãe", "final 1234"
-      if (/^(minha|meu|final)$/.test(named)) end += 1;
-    }
+    if (!cued && !standsAlone(tokens, index)) continue;
+    const credit = matches(tokens, index + 1, ['de', 'credito']);
+    const end = index + (credit ? 3 : 1);
+    // "no cartão de ônibus" is what was bought, "no cartão da minha mãe" is
+    // asked at the end.
+    const next = wordAt(tokens, end);
+    const named =
+      /^d[aeo]$/.test(next) && /^[a-z]/.test(wordAt(tokens, end + 1));
+    if (named || isBank(next)) continue;
     consume(tokens, start, end - start);
-    return unknown ? 'unknown' : 'any';
+    return true;
   }
-
-  for (const index of tokens.keys()) {
-    if (!isBank(wordAt(tokens, index))) continue;
-    const start = leadInStart(tokens, index, wordSet('no na pelo com'));
-    if (start === index) continue;
-    consume(tokens, start, index - start + 1);
-    return 'unknown';
-  }
-  return null;
+  return false;
 }
 
 /** "no nubak", "cartão nubanck": a registered card with one letter wrong. */
 function respellCards(tokens: Token[], cards: Card[]) {
   const names = cards.flatMap(cardWords).filter((word) => word.length > 4);
+  const banks = cards.flatMap(cardWords).filter(isBank);
   for (const [index, token] of tokens.entries()) {
+    // "c6bank", "itaucard"
+    const bank = token.norm.replace(/(bank|card)$/, '');
+    if (banks.includes(bank)) token.norm = bank;
     const lead = wordAt(tokens, index - 1);
     if (!/^(no|do|com|pelo|cartao|credito|banco|fatura)$/.test(lead)) continue;
     // What people call it.
@@ -350,10 +302,10 @@ const ALREADY_BILLED =
   'Essa fatura já está no app. Toque em "Já paguei" em Despesas ou no Calendário.';
 
 /** The bill of a card, not something bought with it. */
-const BILL = /^(faturas?|boletos?|pagamentos?)$/;
-const PAID = /^(paguei|pagamos|pago|pagar|quitei)$/;
+const BILL = '(faturas?|boletos?|pagamentos?)';
+const PAID = /\b(paguei|pagamos|pago|pagar|quitei)\b/;
 /** Charged like any purchase: "anuidade do cartão nubank". */
-const CARD_FEE = /^(juros|multa|anuidade|taxa|iof|encargos|seguro)$/;
+const CARD_FEE = /\b(juros|multa|anuidade|taxa|iof|encargos|seguro)\b/;
 /** Words that do not say what else was bought. */
 const BILL_FILLERS = wordSet(
   'cartao credito debito pix conta dinheiro de do da no na pelo pela com em via o a meu minha mes atual total parcial parte metade resto valor minimo atrasada atrasado vencida vencido fechada aberta anterior passada vence que reais real mil r$',
@@ -365,50 +317,47 @@ const BILL_FILLERS = wordSet(
  * cartão", without saying which one.
  */
 function readCardBill(tokens: Token[], cards: Card[]) {
-  const words = tokens.map((_, index) => wordAt(tokens, index));
-  if (words.some((word) => CARD_FEE.test(word))) return null;
-  const bill = words.findIndex((word) => BILL.test(word));
-  const saysCard = words.includes('cartao');
-  /** Whether anything else is named between two positions. */
-  const names = (from: number, to: number, start = 0, end = 0) =>
-    words.slice(from, to).some((word, offset) => {
-      const inCard = from + offset >= start && from + offset < end;
-      const filler =
-        BILL.test(word) ||
-        BILL_FILLERS.has(word) ||
-        !/^[a-z]/.test(word) ||
-        monthNumber(word) > 0;
-      return !inCard && !filler;
-    });
-  const isPaid = (start = 0, end = 0) =>
-    tokens.some(
-      ({ norm }, index) => PAID.test(norm) && (index < start || index >= end),
-    ) || words.find((word) => word && !/^[ao]$/.test(word)) === 'conta';
+  const words = tokens.map((_, index) => wordAt(tokens, index)).filter(Boolean);
+  const said = words.join(' ');
+  if (CARD_FEE.test(said)) return null;
+  const isBill = new RegExp(`\\b${BILL}\\b`).test(said);
+  const written = tokens.map(({ norm }) => norm).join(' ');
+  const isPaid = (name = '') =>
+    PAID.test(written.replace(name, '')) || /^conta\b/.test(said);
+  /** Nothing else is named: only the bill, its month and its value. */
+  const isAlone = (rest: string) =>
+    rest
+      .split(' ')
+      .every(
+        (word) =>
+          !/^[a-z]/.test(word) ||
+          PAID.test(word) ||
+          BILL_FILLERS.has(word) ||
+          monthNumber(word) > 0 ||
+          new RegExp(`^${BILL}$`).test(word),
+      );
 
   let found = false;
   for (const card of cards) {
     const full = cardWords(card);
-    const spellings = [full, ...full.filter(isBank).map((word) => [word])];
-    for (const start of tokens.keys()) {
-      const spelled = spellings.find((name) => matches(tokens, start, name));
-      if (!spelled) continue;
-      found = true;
-      const end = start + spelled.length;
-      const lead = leadInStart(tokens, start, CARD_LEAD_INS);
-      const cued = words
-        .slice(lead, start)
-        .some((word) => /^(no|na|pelo|com|via)$/.test(word));
-      // "fatura nubank da minha mãe", but not "boleto da escola no nubank".
-      const ofCard = /^cartao$/.test(words[leadInEnd(tokens, bill + 1)] ?? '');
-      const near = bill >= 0 && bill < start && !names(bill, start);
-      if (!cued && bill >= 0 && (near || ofCard)) return 'known';
-      if (names(0, words.length, start, end)) continue;
-      if (bill >= 0 || (!cued && isPaid(start, end))) return 'known';
-    }
+    const names = [full.join(' '), full.join(''), ...full.filter(isBank)]
+      .map((name) => name.replace(/[^\w ]/g, '\\$&'))
+      .join('|');
+    const at = new RegExp(`(^| )(${names})(?= |$)`).exec(said);
+    if (!at) continue;
+    found = true;
+    // "fatura nubank da minha mãe", but not "boleto da escola no nubank"
+    const near = new RegExp(
+      `\\b${BILL}( ([\\d.,]+|r\\$|reais|d[aeo]|o|banco|cartao|credito))* (${names})( |$)`,
+    );
+    const cued = /\b(no|na|pelo|com|via)( \S+)?$/.test(said.slice(0, at.index));
+    const ofCard = new RegExp(`\\b${BILL} (d[oe] )?cartao\\b`);
+    if (near.test(said) || (!cued && ofCard.test(said))) return 'known';
+    const settled = isBill || (!cued && isPaid(at[2]));
+    if (settled && isAlone(said.replace(at[0], ''))) return 'known';
   }
-  const unnamed =
-    !found && saysCard && cards.length > 0 && (bill >= 0 || isPaid());
-  return unnamed && !names(0, words.length) ? 'unnamed' : null;
+  const unnamed = !found && words.includes('cartao') && cards.length > 0;
+  return unnamed && (isBill || isPaid()) && isAlone(said) ? 'unnamed' : null;
 }
 
 // ------------------------------------------------------------------- name
@@ -419,11 +368,6 @@ const LEADING_CONNECTORS = wordSet(
 /** Not "pro": it ends names such as "iPhone 15 Pro". */
 const TRAILING_CONNECTORS = wordSet(
   'de do da dos das no na nos nas em com pra para por pelo pela e que',
-);
-
-/** Verbs that tell the story of an expense. */
-const TOLD = wordSet(
-  'fui comi bebi abasteci guardei depositei investi apliquei perdi descontaram cobraram peguei coloquei botei contratei comecei assinei',
 );
 
 function readName(tokens: Token[]) {
@@ -441,7 +385,7 @@ function readName(tokens: Token[]) {
     words.shift();
   }
   // "fui no cinema", "aluguel pago": how it was paid is not the name.
-  if (words.length > 1 && TOLD.has(words[0]!.norm)) {
+  if (words.length > 1 && SPENT.has(words[0]!.norm)) {
     words.shift();
     while (hanging(words[0], LEADING_CONNECTORS)) words.shift();
   }
@@ -533,7 +477,7 @@ function readType(
 function resolvePayment(
   match: CardMatch | null,
   cash: 'pix' | 'unspecified' | null,
-  unnamedCard: 'any' | 'unknown' | null,
+  unnamedCard: boolean,
   cards: Card[],
 ): Pick<QuickEntry, 'payment' | 'card'> & { issue: QuickEntryIssue | null } {
   const issue = (message: string): QuickEntryIssue => ({
@@ -548,7 +492,7 @@ function resolvePayment(
 
   const usable = cards.filter((card) => !card.expired);
   const onlyCard = usable.length === 1 ? usable[0]! : null;
-  const card = match?.card ?? (unnamedCard === 'any' ? onlyCard : null);
+  const card = match?.card ?? (unnamedCard ? onlyCard : null);
   if (card?.expired) {
     return {
       payment: 'card',
@@ -564,9 +508,7 @@ function resolvePayment(
     issue: issue(
       usable.length === 0
         ? 'Você ainda não tem cartão no Perfil'
-        : unnamedCard === 'unknown'
-          ? 'Escreva o nome do cartão como está no Perfil'
-          : 'Escreva o nome do cartão',
+        : 'Escreva o nome do cartão',
     ),
   };
 }
@@ -589,19 +531,13 @@ function salaryNotice(
 const SETTLED = /^(paguei|pagamos|quitei|recebi|recebemos|pagou|pagaram)$/;
 
 /** "no mês", "essa semana", unlike "no mês que vem" and "começa esse mês". */
-function readThisMonth(tokens: Token[]) {
-  const at = tokens.findIndex(
-    ({ norm }, index) =>
-      /^(n[oa]|n?es[st][ea])$/.test(norm) &&
-      /^(mes|semana)$/.test(tokens[index + 1]?.norm ?? '') &&
-      !/^(que|passad[oa]|anterior|seguinte|d[eo])$/.test(
-        tokens[index + 2]?.norm ?? '',
-      ) &&
-      !/^(comec|inici|primeir|parcela|1[aª])/.test(
-        tokens[index - 1]?.norm ?? '',
-      ),
-  );
-  return at < 0 ? null : `${tokens[at]!.raw} ${tokens[at + 1]!.raw}`;
+function thisMonthIn(text: string) {
+  const [, before = '', found] =
+    /(\S*)\s((?:n[oa]|n?es[st][ea]) (?:m[eê]s|semana))(?=\s|$)(?! (?:que|passad|anterior|seguinte|d[eo]))/iu.exec(
+      text,
+    ) ?? [];
+  const starts = /^(come[cç]|inici|primeir|parcela|1[aª])/i.test(before);
+  return found && !starts ? found : null;
 }
 
 export function readQuickEntry(
@@ -642,25 +578,32 @@ export function readQuickEntry(
     consume(tokens, otherCard.start, otherCard.end - otherCard.start);
     refuse('payment', 'Escreva um cartão só');
   }
+  // "camisa inter 199,90" may be the team, "seguro porto seguro 250" the brand.
+  const thing =
+    cardMatch &&
+    !cardMatch.cued &&
+    kind === 'expense' &&
+    isPartOfThing(tokens, cardMatch);
   const cash = readCashPayment(tokens);
-  const beforeCard = tokens.filter(({ used }) => !used);
-  const otherWords = cash || bill || saved ? null : readUnnamedCard(tokens);
-  if (cardMatch && otherWords === 'unknown') {
-    refuse('payment', 'Escreva um cartão só');
+  if (thing && !cash) {
+    refuse('payment', `Se foi no cartão, escreva "no ${cardMatch!.card.name}"`);
   }
-  const unnamedCard = cardMatch ? null : otherWords;
-  const cardWordsUsed = beforeCard.filter(({ used }) => used);
+  if (cash === 'pix' && cardMatch?.credit) {
+    refuse('payment', 'Escreva só "no pix" ou só o cartão');
+  }
+  const unnamedCard =
+    !cash && !bill && !saved && readUnnamedCard(tokens) && !cardMatch;
 
   expandThousands(tokens);
   // Last, over what is left: "12x no nubank de 100" is "12x de 100".
   // The "+" stays: "100 + 50" are two amounts.
   const unread = () => tokens.filter(({ used, raw }) => !used || raw === '+');
   const parts = readInstallments(unread(), {
-    split: direction.split === 'parcelei',
+    split: direction.split === 'parcel',
     monthly: repeat.frequency === 'mensal',
     monthlyAt: repeat.at,
     settled: tokens.some(({ norm }) => SETTLED.test(norm)),
-    thisMonth: readThisMonth(tokens),
+    thisMonth: thisMonthIn(text),
   });
   const installments = parts && parts.count > 1 ? parts.count : null;
   const frequency = installments ? 'mensal' : repeat.frequency;
@@ -680,11 +623,6 @@ export function readQuickEntry(
   if (amount.issue) issues.push({ field: 'amount', ...amount.issue });
 
   let name = readName(tokens);
-  if (!name && kind === 'income' && unnamedCard) {
-    // "recebi 50 no Itaú", a bank without a card here.
-    for (const token of cardWordsUsed) token.used = false;
-    name = readName(tokens);
-  }
   if (!name && cardMatch && (kind === 'income' || !cardMatch.cued)) {
     // "nubank 50" and "recebi 50 no nubank": the bank is the name.
     for (const token of tokens.slice(cardMatch.start, cardMatch.end)) {
@@ -697,22 +635,6 @@ export function readQuickEntry(
     issues.push({ field: 'name', missing: true, message: 'Falta o nome' });
   }
 
-  const looseMonth = installments && !written && looseMonthAtEnd(tokens);
-  // "10x de 100 em 30 dias": until the first one or between them?
-  const looseDays =
-    installments &&
-    !written &&
-    tokens.some((_, index) =>
-      /^(em|com) \d+ dias$/.test(phraseAt(tokens, index, 3)),
-    );
-
-  // "todo dia 5 a partir de 2027": a date that no reader understood.
-  const unreadDate = tokens.some(
-    (_, index) =>
-      /^(partir|daqui|retrasad[oa])$/.test(wordAt(tokens, index)) ||
-      (/^(antes|depois) de$/.test(phraseAt(tokens, index, 2)) &&
-        monthNumber(wordAt(tokens, index + 2)) > 0),
-  );
   let date: DayKey | null;
   let dayOfMonth: number | null = null;
   let dateNotice: string | null = null;
@@ -727,7 +649,7 @@ export function readQuickEntry(
     date = when.date;
     dateNotice = when.notice;
     if (future || (kind === 'expense' && date && date > today)) {
-      refuse('date', NOT_IN_FUTURE);
+      refuse('date', `${NOT_IN_FUTURE}. Se repete, escreva "todo mês"`);
       date = null;
     } else if (when.issue) refuse('date', when.issue);
     else if (direction.ahead && !written) {
@@ -738,27 +660,19 @@ export function readQuickEntry(
   } else {
     // "5x de 300 vencimento dia 10": the first one is still to come.
     const upcoming = direction.upcoming || (installments && written?.due);
-    const start = resolveStart(written, frequency, now, Boolean(upcoming));
+    const start = resolveStart(written, frequency, now, {
+      upcoming: Boolean(upcoming),
+      bought: installments != null && kind === 'expense',
+    });
     date = start.startsAt;
     dayOfMonth = start.dayOfMonth;
     if (start.issue === ALREADY_STARTED && installments) {
       refuse('date', `${start.issue}. Lance só as parcelas que faltam`);
     } else if (start.issue) refuse('date', start.issue);
-    else if (looseMonth) {
-      refuse('date', `Escreva "a partir de ${looseMonth}"`);
-      date = null;
-    } else if (looseDays) {
-      refuse('date', 'Escreva o dia da primeira parcela, como "dia 5"');
-      date = null;
-    } else if (kind === 'income' && direction.ahead && !written) {
+    else if (kind === 'income' && direction.ahead && !written) {
       refuse('date', 'Escreva o dia, como "dia 5"');
       date = null;
     }
-  }
-
-  if (unreadDate && date) {
-    refuse('date', 'Escreva o dia, como 10/01');
-    date = null;
   }
 
   const endsOn =
@@ -772,17 +686,41 @@ export function readQuickEntry(
       : { payment: 'unspecified' as const, card: null, issue: null };
   if (payment.issue) issues.push(payment.issue);
   if (bill === 'unnamed') refuse('payment', 'Escreva o nome do cartão');
+  if (issues.length === 0 && !bill && date) {
+    issues.push(
+      ...readDoubts({
+        tokens,
+        cents: amount.cents!,
+        installments,
+        repeats: frequency !== 'unica',
+        income: kind === 'income',
+        saved,
+        told: direction.told,
+        when: written,
+        past: date < today,
+        skipped: dateNotice != null,
+        cardWords: cards
+          .map(cardWords)
+          .flatMap((words) =>
+            words.length === 1 ? words : words.filter(isBank),
+          ),
+      }),
+    );
+  }
+  // The full form opens blank where there is a doubt, and asks which card.
+  const asked = new Set(issues.map(({ field }) => field));
+  if (asked.has('payment')) payment.payment = 'card';
   const notices = [salaryNotice(kind, name, context.incomes), dateNotice];
 
   return {
     kind,
     name,
-    amountCents: amount.cents,
+    amountCents: asked.has('amount') ? null : amount.cents,
     frequency,
-    date,
-    dayOfMonth,
+    date: asked.has('date') ? null : date,
+    dayOfMonth: asked.has('date') ? null : dayOfMonth,
     installments,
-    endsOn,
+    endsOn: asked.has('date') ? null : endsOn,
     payment: payment.payment,
     card: payment.card,
     ...(installments && kind === 'expense'

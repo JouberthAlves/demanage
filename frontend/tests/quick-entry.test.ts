@@ -651,8 +651,8 @@ test('installments become a monthly expense that ends', () => {
 });
 
 test('what only looks like installments is not split', () => {
-  assert.deepEqual(brief('2x pizza 80'), ['2x pizza', 80, TODAY]);
-  assert.equal(read('2x pizza 80').installments, null);
+  // Two of them, or two installments of 80?
+  assert.deepEqual(issues('2x pizza 80'), ['amount']);
   const once = read('tv 1x de 100');
   assert.deepEqual([once.frequency, once.amountCents], ['unica', 10_000]);
   // 100 could be the total or each one: ask instead of guessing.
@@ -1531,7 +1531,7 @@ test('typos, abbreviations and glued words are read like the usual ones', () => 
     ],
     [
       '- Mercado | 80 | 1 | 2026-07-11 | -',
-      ['mercado 80 sab', 'mercado sabdo 80', 'mercado 80 sábado agora'],
+      ['mercado 80 sab', 'mercado sabdo 80'],
     ],
     [
       '- Mercado | 80 | 1 | 2026-07-10 | -',
@@ -1969,5 +1969,342 @@ test('the short name of a bank finds the only card it fits', () => {
   assert.match(
     read('fatura do nu 800', { cards }).issues[0]!.message,
     /já está no app/,
+  );
+});
+
+test('a piece nobody understood is asked, never left in the name', () => {
+  const sentences = {
+    amount: [
+      'tv 200 parcelas 12',
+      '6x sem juros celular 200',
+      'no nubank 3x tênis 80',
+      '3 x tênis 80',
+      '4 pneus 350 cda',
+      '3 camisas 49,90 cd nubank',
+      '2 pizzas 45 a unid',
+      '4 pneus 350 por pneu',
+      'rodízio 89,90 por pessoa',
+      'gasolina 30 litros 5,89 o l',
+      'mercado 45 .250',
+      'mercado 80 5*',
+      'tênis dois de 150 no inter',
+      'porta 80x210 nubank',
+      'azulejo 30x60',
+      'mercado duzentos e 50',
+      'celular 12x de 10',
+    ],
+    date: [
+      'mercado 45 dezembro',
+      'freela 900 novembro',
+      'mercado 45 na semana',
+      'salário 5200 todo dia 5 do ano que vem',
+      'bar 60 no feriado',
+      'luz 100 quarta retrasada',
+    ],
+    kind: [
+      'receberei 45 da ana dia 10',
+      'falta receber 200 do joão',
+      'amazon devolvida 129 nubank',
+      'compra cancelada 80',
+      'ana vai transferir 200 sexta',
+      'joão ficou de pagar 200',
+      'ana prometeu 200 dia 20',
+      'reembolso ao cliente 90',
+      'dinheiro de volta da shein 120',
+      'peguei de volta 300 com pedro',
+      'pix pra mim 200 da ana',
+      'bet365 saque 200',
+      'dei aula particular 80',
+      'salários funcionários 5800',
+      'joão me pagou almoço 30',
+      'terço de férias 1700',
+      'emprestei 100 pro joão que vai devolver sexta',
+      'nubank pago ontem 1200',
+    ],
+    payment: [
+      'mercado 45,90 nubanck',
+      'mercado 45,90 no bradesco',
+      'mercado 45,90 crédto',
+      'mercado 89 pix no crédito nubank',
+      'camisa inter 199,90',
+      'cartão 800',
+      'paguei a fatura 900',
+    ],
+  };
+  for (const [field, texts] of Object.entries(sentences)) {
+    for (const text of texts) assert.deepEqual(issues(text), [field], text);
+  }
+  // These have no value at all.
+  for (const text of ['tv 43" samsung nubank', 'mercado 12 itens']) {
+    assert.deepEqual(issues(text), ['amount?'], text);
+  }
+  assert.match(
+    read('6x sem juros celular 200').issues[0]!.message,
+    /"6x de 200"/,
+  );
+  // The full form never opens with the value or the day in doubt.
+  const each = expenseFormFromQuickEntry(read('4 pneus 350 cda'), now);
+  assert.deepEqual([each.name, each.amount], ['4 pneus cda', '']);
+  const when = expenseFormFromQuickEntry(read('bar 60 no feriado'), now);
+  assert.deepEqual([when.amount, when.occurredAt], ['60,00', '']);
+});
+
+test('a purchase in installments is never moved to another day', () => {
+  const march = { now: new Date('2027-03-01T15:00:00.000Z') };
+  for (const day of ['ontem', 'sexta', 'sábado']) {
+    assert.deepEqual(issues(`sofá 1200 em 10x ${day}`, march), ['date'], day);
+  }
+  assert.deepEqual(issues('sofá 10x de 120 ontem dia 5'), ['date']);
+  assert.deepEqual(brief('sofá 1200 em 10x sexta'), [
+    'Sofá',
+    120,
+    '2026-12-11',
+  ]);
+  // The money of a sale that is still to come.
+  assert.deepEqual(brief('vendi bike 350 recebo sexta'), [
+    'Bike',
+    350,
+    '2026-12-18',
+  ]);
+});
+
+test('ordinary sentences are not asked', () => {
+  const sentences: Array<[string, string]> = [
+    ['fone jbl 520 249,90', '- Fone jbl 520 | 249.9 | 1 | 2026-12-14 | -'],
+    ['camisa de 99 por 79', '- Camisa | 79 | 1 | 2026-12-14 | -'],
+    ['blusas 2 por 30', '- Blusas 2 | 30 | 1 | 2026-12-14 | -'],
+    ['bolacha 2 pct 9', '- Bolacha 2 pct | 9 | 1 | 2026-12-14 | -'],
+    [
+      'quebra cabeça 1000 peças 69,90',
+      '- Quebra cabeça 1000 peças | 69.9 | 1 | 2026-12-14 | -',
+    ],
+    [
+      'body 6 a 9 meses 39,90',
+      '- Body 6 a 9 meses | 39.9 | 1 | 2026-12-14 | -',
+    ],
+    ['tv 43" 1999', '- Tv 43 polegadas | 1999 | 1 | 2026-12-14 | -'],
+    ['mercado 45 ,9', '- Mercado | 45.9 | 1 | 2026-12-14 | -'],
+    ['vestido 120 08 dez', '- Vestido | 120 | 1 | 2026-12-08 | -'],
+    ['mercado 45 5 dezembro', '- Mercado | 45 | 1 | 2026-12-05 | -'],
+    ['luz 187 paga ontem', '- Luz | 187 | 1 | 2026-12-13 | -'],
+    ['luz de novembro 187', '- Luz de novembro | 187 | 1 | 2026-12-14 | -'],
+    ['compras do mês 890', '- Compras do mês | 890 | 1 | 2026-12-14 | -'],
+    ['enviei 60 pro lucas', '- Lucas | 60 | 1 | 2026-12-14 | -'],
+    [
+      'transferência para conta inter 300',
+      '- Transferência para conta inter | 300 | 1 | 2026-12-14 | -',
+    ],
+    ['mercado 45,90 cred nubank', '- Mercado | 45.9 | 1 | 2026-12-14 | Nubank'],
+    ['cartão de visita 80', '- Cartão de visita | 80 | 1 | 2026-12-14 | -'],
+    ['chocolate 70% 12', '- Chocolate 70% | 12 | 1 | 2026-12-14 | -'],
+  ];
+  for (const [text, expected] of sentences) {
+    assert.deepEqual(issues(text), [], text);
+    assert.equal(line(text), expected, text);
+  }
+  // A card's name goes into the patterns as it was typed.
+  const cards = [card('x', 'C6 (Black) +')];
+  assert.deepEqual(brief('mercado 45', { cards }), ['Mercado', 45, TODAY]);
+});
+
+test('a day that is not when the money moved is asked', () => {
+  const dates = [
+    // Delivery, trip, show, or when somebody else pays.
+    'amazon 89,90 nubank entrega sexta',
+    'tênis 199 chega segunda feira nubank',
+    'tv 10x de 150 chega sexta',
+    'iogurte 8 validade 10/12',
+    'consulta 250 marcada sexta',
+    'comprei ingresso 90 show dia 20',
+    'comprei ingresso 90 pro show de sábado',
+    'sofá 900 montagem quinta',
+    'vendi bolo 60 pra Maria, ela paga dia 5',
+    'vendi a bike 450 pagamento sexta',
+    'recebi 100 do João devolvo sexta',
+    'reembolso 340 chega sexta',
+    'pago 100 pro Lucas sexta',
+    'comprei tênis 300 pra pagar sexta',
+    'vendi a bike 450 ontem e recebo sexta',
+    // The next one or the last one?
+    'boleto 640 sexta agora',
+    'freela 900 essa sexta',
+    'freela 900 na outra sexta',
+    'parcela da moto 489 dia 20',
+    'aluguel 900 dia 20 deste mês',
+    'freela 900 30 dias',
+    // The fourth, or on Wednesday?
+    'quarta mensalidade 300',
+    'minha segunda pizza 45',
+    'quinta aula autoescola 80',
+  ];
+  for (const text of dates) assert.deepEqual(issues(text), ['date'], text);
+  // What the questions tell to write is read.
+  for (const text of [
+    'pizza 45 segunda-feira',
+    'pizza 45 borda sexta passada',
+  ]) {
+    assert.deepEqual(issues(text), [], text);
+  }
+  const sentences: Array<[string, string]> = [
+    ['vendi a bike 450 pra receber sexta', '+ Bike | 450 | 1 | 2026-12-18 | -'],
+    ['vendi bolo 60 pra receber dia 5', '+ Bolo | 60 | 1 | 2027-01-05 | -'],
+    ['salário 3500 dia 20 desse mês', '+ Salário | 3500 | 1 | 2026-12-20 | -'],
+    ['recebo 90 dia 10 desse mês da Ana', '+ Ana | 90 | 1 | 2026-12-10 | -'],
+    ['venda 900 a 30 dias', '+ Venda | 900 | 1 | 2027-01-13 | -'],
+    ['mercado 45 faz 1 semana', '- Mercado | 45 | 1 | 2026-12-07 | -'],
+    ['mercado 45 duas semanas atrás', '- Mercado | 45 | 1 | 2026-11-30 | -'],
+    ['paguei a luz 180 que venceu dia 10', '- Luz | 180 | 1 | 2026-12-14 | -'],
+    ['paguei hoje a faxina 90 de sexta', '- Faxina | 90 | 1 | 2026-12-14 | -'],
+    [
+      'almoço 32 com a Ana sexta',
+      '- Almoço com a Ana | 32 | 1 | 2026-12-11 | -',
+    ],
+    ['sexta mercado 45', '- Mercado | 45 | 1 | 2026-12-11 | -'],
+    ['45 uber sexta', '- Uber | 45 | 1 | 2026-12-11 | -'],
+  ];
+  for (const [text, expected] of sentences) {
+    assert.deepEqual(issues(text), [], text);
+    assert.equal(line(text), expected, text);
+  }
+});
+
+test('money that may have gone the other way is asked', () => {
+  const sentences = [
+    'comprei sapato 129,90 e devolvi',
+    'devolvi 129,90 na Renner',
+    'sapato 129,90 comprei e cancelei',
+    'estorno solicitado ifood 45',
+    'estorno em análise 80',
+    'reembolso recusado 80',
+    'recebi a pizza 45',
+    'recebi gás 110',
+    'caiu 99 da internet no débito automático',
+    'caiu 90 da netflix no nubank',
+    'foi creditado 200 na minha conta',
+    'depositado 200 da Ana',
+    'pagamento da Ana 90',
+    'grana do trampo 300',
+    'sinal do cliente 400',
+    'bolsa iniciação científica 700',
+    'pedi 200 pra minha mãe',
+    'pedi um vale 300',
+    'emprestei 200 com minha mãe',
+    'emprestei no banco 3000',
+    'bateu 900 na conta',
+    '900 na conta do freela',
+    'tentando vender a bike 450',
+    'minha mãe vendeu bolo 60',
+    'meu marido abasteceu 200',
+    'ifood entregas 142,50',
+    'extra pizzaria 80',
+  ];
+  for (const text of sentences) assert.deepEqual(issues(text), ['kind'], text);
+  const incomes = ['salário prefeitura 2.980,50', 'revendi 2 perfumes 180'];
+  for (const text of incomes) assert.equal(read(text).kind, 'income', text);
+  for (const text of [
+    'empréstimo consignado 230 todo mês',
+    'pagamento da diarista 150',
+    'depositei 200 na conta da Ana',
+    'uber 2 corridas 45',
+    'pedi pizza 60',
+    'pneu 380',
+  ]) {
+    assert.deepEqual(issues(text), [], text);
+    assert.equal(read(text).kind, 'expense', text);
+  }
+});
+
+test('"em até 10x", "ct" and cards written as one word', () => {
+  const amounts = ['tv em até 10x 1500', 'tv 10x = 1500', 'uber 45 ct inter'];
+  for (const text of amounts) assert.deepEqual(issues(text), ['amount'], text);
+  assert.match(read('marmita 5x18').issues[0]!.message, /valor total/);
+  assert.equal(line('bala 50 ct'), '- Bala | 0.5 | 1 | 2026-12-14 | -');
+  const cards = [card('1', 'Mercado Pago'), card('2', 'C6'), card('3', 'Itaú')];
+  const names = { mercadopago: '1', c6bank: '2', itaucard: '3' };
+  for (const [name, id] of Object.entries(names)) {
+    const entry = read(`mercado 80 no ${name}`, { cards });
+    assert.deepEqual([entry.name, entry.card?.id], ['Mercado', id], name);
+  }
+  assert.match(
+    read('fatura mercadopago 800', { cards }).issues[0]!.message,
+    /já está no app/,
+  );
+});
+
+test('thousands written with a space are never read as the last digits', () => {
+  const read1000 = {
+    'aluguel 1 000': '- Aluguel | 1000 | 1 | 2026-12-14 | -',
+    'aluguel 1 000,00': '- Aluguel | 1000 | 1 | 2026-12-14 | -',
+    'notebook 3 099 nubank': '- Notebook | 3099 | 1 | 2026-12-14 | Nubank',
+    'recebi 5 000 do João': '+ João | 5000 | 1 | 2026-12-14 | -',
+    // The size of the shoe stays in the name.
+    'tênis 42 300': '- Tênis 42 | 300 | 1 | 2026-12-14 | -',
+  };
+  for (const [text, expected] of Object.entries(read1000)) {
+    assert.deepEqual(issues(text), [], text);
+    assert.equal(line(text), expected, text);
+  }
+  for (const text of ['carro 12 500', 'salário 10 500', 'moto 15 900 reais']) {
+    assert.deepEqual(issues(text), ['amount'], text);
+  }
+});
+
+test('ordinary words are not asked, whatever they look like', () => {
+  const sentences = {
+    'ferramenta 95': '- Ferramenta | 95 | 1 | 2026-12-14 | -',
+    'molho de pimenta 12,50': '- Molho de pimenta | 12.5 | 1 | 2026-12-14 | -',
+    'luz veio 189': '- Luz | 189 | 1 | 2026-12-14 | -',
+    'notebook 2.899,90 10x sem juros nubank':
+      '- Notebook | 289.99 | 10x | 2026-12-14..2027-09-14 | Nubank',
+    'recebi 210 de entrega ontem': '+ Entrega | 210 | 1 | 2026-12-13 | -',
+    'seguro-desemprego 1700': '+ Seguro-desemprego | 1700 | 1 | 2026-12-14 | -',
+    'reenbolso 50 uber': '+ Reenbolso uber | 50 | 1 | 2026-12-14 | -',
+  };
+  for (const [text, expected] of Object.entries(sentences)) {
+    assert.deepEqual(issues(text), [], text);
+    assert.equal(line(text), expected, text);
+  }
+  const cards = [card('1', 'Banco do Brasil'), card('2', 'Will Bank')];
+  for (const [text, id] of Object.entries({
+    'farmácia 89 banco do brasil': '1',
+    'óculos 780 em 6x banco do brasil': '1',
+    'mercado 189,55 will': '2',
+  })) {
+    const entry = read(text, { cards });
+    assert.deepEqual([entry.issues, entry.card?.id], [[], id], text);
+  }
+  assert.equal(read('cinema banco do brasil 40', { cards }).card, null);
+});
+
+test('benefits, tips and work done for somebody may be money in', () => {
+  for (const text of [
+    'benefício INSS 1412 todo dia 5',
+    'veio 500 do INSS',
+    'saiu a comissão 300',
+    'vale-refeição 500',
+    'fiz um serviço pro João 200',
+    'gorjeta 35',
+    'monitoria 300',
+    'aula particular 80',
+    'recisão 3000',
+  ]) {
+    assert.deepEqual(issues(text), ['kind'], text);
+  }
+  for (const text of [
+    'fiz a unha 50',
+    'fiz compras 200',
+    'gorjeta garçom 10',
+  ]) {
+    assert.deepEqual(issues(text), [], text);
+  }
+  // "por 1 ano" would repeat forever.
+  assert.deepEqual(issues('academia 100 por mês por 1 ano'), ['date']);
+  assert.match(
+    read('consórcio 300 12/60').issues[0]!.message,
+    /escreva "parcela 12\/60"/,
+  );
+  assert.match(
+    read('condomínio 480 vence dia 20').issues[0]!.message,
+    /escreva "todo mês"/,
   );
 });

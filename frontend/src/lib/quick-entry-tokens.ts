@@ -82,6 +82,33 @@ export function phraseAt(tokens: Token[], index: number, count: number) {
   ).join(' ');
 }
 
+export type Phrase = { start: number; end: number; match: RegExpExecArray };
+
+/** Whole words, from the first one: phrase('por (mes|semana)'). */
+export function phrase(pattern: string) {
+  return new RegExp(`^(?:${pattern})(?= |$)`);
+}
+
+/** The first unread words, one right after the other, that say this. */
+export function findPhrase(tokens: Token[], pattern: RegExp): Phrase | null {
+  for (const start of tokens.keys()) {
+    if (wordAt(tokens, start) === '') continue;
+    const match = pattern.exec(phraseAt(tokens, start, 7));
+    if (!match) continue;
+    return { start, end: start + match[0].split(' ').length, match };
+  }
+  return null;
+}
+
+/** Marks every one of them as read. */
+export function dropPhrases(tokens: Token[], pattern: RegExp) {
+  for (;;) {
+    const found = findPhrase(tokens, pattern);
+    if (!found) return;
+    consume(tokens, found.start, found.end - found.start);
+  }
+}
+
 /** Index of the first of the `words` sitting right before `index`. */
 export function leadInStart(
   tokens: Token[],
@@ -103,13 +130,23 @@ export function wordSet(words: string) {
  * "Mercado Pago".
  */
 const BANK_WORDS = wordSet(
-  'nubank nu roxinho inter itau bradesco santander c6 picpay neon xp btg sicoob sicredi banrisul digio',
+  'nubank nu roxinho inter itau bradesco santander c6 picpay neon xp btg sicoob sicredi banrisul digio will',
 );
 /** Brands written like a bank when the card is not registered. */
 const CARD_BRANDS = wordSet('visa mastercard elo amex hipercard');
 
 export function isBank(word: string) {
   return BANK_WORDS.has(word) || CARD_BRANDS.has(word);
+}
+
+/** What people pay every month, never who sent them money. */
+export const BILLS =
+  '(contas?|luz|agua|energia|gas|internet|telefone|condominio|aluguel|iptu|ipva|das|darf|inss|mei|impostos?|escola|faculdade|creche|academia|mensalidades?|parcelas?|prestac(ao|oes)|financiamento|consorcio|seguro|plano|boletos?|faturas?|multas?|taxas?|tarifas?|anuidade|dividas?|netflix|spotify|disney|hbo|globoplay|youtube|icloud)';
+
+const BILL = phrase(BILLS);
+
+export function isBill(word: string) {
+  return BILL.test(word);
 }
 
 const DATE_WORD =
@@ -120,34 +157,19 @@ export function isDateWord(word: string) {
   return DATE_WORD.test(word);
 }
 
-const NUMBER_WORDS = new Map([
-  ['um', 1],
-  ['uma', 1],
-  ['dois', 2],
-  ['duas', 2],
-  ['tres', 3],
-  ['quatro', 4],
-  ['cinco', 5],
-  ['seis', 6],
-  ['sete', 7],
-  ['oito', 8],
-  ['nove', 9],
-  ['dez', 10],
-  ['onze', 11],
-  ['doze', 12],
-  ['treze', 13],
-  ['quatorze', 14],
-  ['catorze', 14],
-  ['quinze', 15],
-  ['dezesseis', 16],
-  ['dezessete', 17],
-  ['dezoito', 18],
-  ['dezenove', 19],
-  ['vinte', 20],
-]);
+/** In order, from one to twenty; "|" for two ways to say the same. */
+const NUMBER_WORDS =
+  'um|uma dois|duas tres quatro cinco seis sete oito nove dez onze doze treze quatorze|catorze quinze dezesseis dezessete dezoito dezenove vinte'.split(
+    ' ',
+  );
+
+/** The same words inside a pattern. */
+export const COUNT_WORD = `(${NUMBER_WORDS.join('|')})`;
+export const COUNT = `(\\d{1,3}|${COUNT_WORD})`;
 
 /** "12" or "doze"; null for anything else. */
 export function countOf(word: string): number | null {
   if (/^\d{1,3}$/.test(word)) return Number(word);
-  return NUMBER_WORDS.get(word) ?? null;
+  const at = NUMBER_WORDS.findIndex((said) => said.split('|').includes(word));
+  return at < 0 ? null : at + 1;
 }

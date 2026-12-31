@@ -36,12 +36,20 @@ export function unglue(text: string) {
       .replace(/(\d)\s*k(?:\s+mil)?(?=\s|$)/giu, '$1k')
       .replace(/(\d)\s?(?:m+i+l+|mli)(?=\s|$)/giu, '$1 mil')
       .replace(
-        /(\d)\s?(?:cents?|ctv?s?|centav\p{L}*)(?=\s|$)/giu,
+        // "45 ct nubank" is short for the card.
+        /(\d)\s?(?:cents?|ctv?s|ct(?!\s+\p{L})|centav\p{L}*)(?=\s|$)/giu,
         '$1 centavos',
       )
       .replace(/(\d)\s?mi(?=\s|$)/giu, '$1 milhões')
+      // "10x = 1500"
+      .replace(/(\dx)\s*=\s*(?=\d|r\$)/giu, '$1 total ')
+      // "1 000", "3 099": nothing else is written like that.
+      .replace(
+        /(?<=^|\s|\$)[1-9]\d{0,2}(?:\s0\d{2})+(?=(?:,\d{1,2})?(?:\s|$))/g,
+        (thousands) => thousands.replace(/\s/g, '.'),
+      )
       // "45 ,90"
-      .replace(/(\d)\s+([,.]\d{2})(?!\d)/g, '$1$2')
+      .replace(/(\d)\s+([,.]\d{1,2})(?!\d)/g, '$1$2')
       .replace(/(^|\s)(dia|em|de|por|deu)(?=\d)/giu, '$1$2 ')
       // "2mil499", "12vezes", "5parcelas"
       .replace(/(\d)(?=mil(?!\p{L})|vez|ves|vz|par[cs]|prest)/giu, '$1 ')
@@ -49,14 +57,16 @@ export function unglue(text: string) {
       // "150 x10", "x10 de 150"; a loose "x10" may be a model.
       .replace(/(\d\s+)x(\d{1,2})(?=\s|$)/giu, '$1$2x')
       .replace(/(^|\s)x(\d{1,2})(?=\s+de\s+(?:r\$\s*)?\d)/giu, '$1$2x')
-      // "2ª feira", "10mar"
+      // 'tv 43"'
+      .replace(/^([^"]*\d)\s?(?:"|''|”)(?=\s|$)/, '$1 polegadas')
+      // "2ª feira", "10mar", "8 dez"
       .replace(
         /(^|\s)([2-6])\s?[aª][\s-]?feiras?(?=\s|$)/giu,
         (_all: string, space: string, day: string) =>
           `${space}${['segunda', 'terça', 'quarta', 'quinta', 'sexta'][Number(day) - 2]}-feira`,
       )
       .replace(
-        /(^|\s)(\d{1,2})-?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?=\s|$)/giu,
+        /(^|\s)(0?[1-9]|[12]\d|3[01])[\s-]?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?:eiro|ereiro|ço|co|il|o|ho|osto|embro|ubro)?(?=\s|$)/giu,
         '$1$2/$3',
       )
       // "12x89,90", "12xR$89,90", "100+50"; "foto 3x4" is a size.
@@ -71,70 +81,28 @@ export function unglue(text: string) {
   );
 }
 
-const SHORT_FORMS = new Map([
-  ['c/', 'com'],
-  ['s/', 'sem'],
-  ['p/', 'para'],
-  ['td', 'todo'],
-  ['tdo', 'todo'],
-  ['tds', 'todos'],
-  ['tda', 'toda'],
-  ['tdas', 'todas'],
-  ['vz', 'vezes'],
-  ['vzs', 'vezes'],
-  ['veis', 'vezes'],
-  ['parc', 'parcelas'],
-  ['pgto', 'pagamento'],
-  ['pagto', 'pagamento'],
-  ['venc', 'vencimento'],
-  ['agr', 'agora'],
-  ['antontem', 'anteontem'],
-  ['trasanteontem', 'trasantontem'],
-  ['q', 'que'],
-  ['prox', 'proximo'],
-  ['dps', 'depois'],
-  ['tersa', 'terca'],
-]);
+/** "td:todo hj:hoje" as a map from the first to the second. */
+function wordMap(pairs: string) {
+  return new Map(
+    pairs.split(' ').map((pair) => pair.split(':') as [string, string]),
+  );
+}
 
-const SHORT_WEEKDAYS = new Map([
-  ['dom', 'domingo'],
-  ['seg', 'segunda'],
-  ['ter', 'terca'],
-  ['qua', 'quarta'],
-  ['qui', 'quinta'],
-  ['sex', 'sexta'],
-  ['sab', 'sabado'],
-  ['terc', 'terca'],
-  ['quin', 'quinta'],
-  ['sext', 'sexta'],
-]);
+const SHORT_FORMS = wordMap(
+  'c/:com cred:credito deb:debito ont:ontem s/:sem p/:para td:todo tdo:todo tds:todos tda:toda tdas:todas vz:vezes vzs:vezes veis:vezes parc:parcelas pgto:pagamento pagto:pagamento venc:vencimento agr:agora antontem:anteontem trasanteontem:trasantontem q:que prox:proximo dps:depois tersa:terca',
+);
+const SHORT_WEEKDAYS = wordMap(
+  'dom:domingo seg:segunda ter:terca qua:quarta qui:quinta sex:sexta sab:sabado terc:terca quin:quinta sext:sexta',
+);
 
 /** Misread, these change the date, the installments or the direction. */
-const OFTEN_MISTYPED = [
-  'ontem',
-  'anteontem',
-  'domingo',
-  'segunda',
-  'quarta',
-  'quinta',
-  'sexta',
-  'sabado',
-  'amanha',
-  'semana',
-  'proximo',
-  'proxima',
-  'vezes',
-  'parcelas',
-  'juros',
-  'reais',
-  'recebi',
-  'ganhei',
-  'paguei',
-  'salario',
-];
+const OFTEN_MISTYPED =
+  'ontem anteontem domingo segunda quarta quinta sexta sabado amanha semana proximo proxima vezes parcelas juros reais recebi ganhei paguei vendi salario comissao rescisao reembolso estorno'.split(
+    ' ',
+  );
 /** One letter away from those, and right as they are. */
 const REAL_WORDS = new Set(
-  'domino dominio sabao salado seguida quanta quita quina seta sesta parcela parcelar amanda aranha proximo proxima recebo recebe receba ganhe pague peguei reis sabido vozes solario'.split(
+  'domino dominio sabao salado seguida quanta quita quina seta sesta parcela parcelar amanda aranha proximo proxima recebo recebe receba ganhe pague peguei reis sabido vozes solario venda vende vendo entorno estornou reembolsou'.split(
     ' ',
   ),
 );
@@ -216,6 +184,8 @@ const NAMED_NUMBERS = [
   /^(leve|pague|compre|ganhe) \d{1,2}\b/,
   /^[2-9] (em|por) 1( |$)(?!vez)/,
   /^(tamanho|tam|numero|n[º°]) \d+( |$)/,
+  // "body 6 a 9 meses"
+  /^\d{1,2} (a|ate) \d{1,2} (meses|anos)/,
 ];
 
 /**
