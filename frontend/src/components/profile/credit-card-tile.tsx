@@ -90,7 +90,7 @@ export function CreditCardTile({
     <>
       <article
         className={cn(
-          'group relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]',
+          'group relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-5',
           tone.panel,
           expired && 'opacity-75',
         )}
@@ -100,18 +100,18 @@ export function CreditCardTile({
           style={{ backgroundColor: `${tone.fill}22` }}
         />
 
-        <div className='relative flex items-start justify-between gap-3'>
-          <div className='flex items-center gap-3'>
+        <div className='relative flex flex-wrap items-start justify-between gap-3'>
+          <div className='flex min-w-0 flex-1 basis-28 items-center gap-3'>
             <div
               className={cn(
-                'flex size-10 items-center justify-center rounded-xl',
+                'flex size-10 shrink-0 items-center justify-center rounded-xl',
                 tone.chip,
               )}
             >
               <CreditCard className={cn('size-5', tone.accent)} />
             </div>
-            <div>
-              <h3 className='text-base font-semibold tracking-tight'>
+            <div className='min-w-0'>
+              <h3 className='text-base font-semibold tracking-tight [overflow-wrap:anywhere]'>
                 {card.name}
               </h3>
               <p className='text-xs text-muted-foreground'>
@@ -122,10 +122,11 @@ export function CreditCardTile({
             </div>
           </div>
 
-          <div className='flex gap-1 opacity-80 transition-opacity group-hover:opacity-100'>
+          <div className='ml-auto flex shrink-0 gap-1 opacity-80 max-md:-mt-1 max-md:-mr-3 max-md:gap-0 transition-opacity group-hover:opacity-100'>
             <Button
               variant='ghost'
               size='icon-sm'
+              className='max-md:size-11'
               aria-label={`Editar cartão ${card.name}`}
               onClick={onEdit}
             >
@@ -134,6 +135,7 @@ export function CreditCardTile({
             <Button
               variant='ghost'
               size='icon-sm'
+              className='max-md:size-11'
               aria-label={`Remover cartão ${card.name}`}
               disabled={deleting}
               onClick={() => setConfirmDelete(true)}
@@ -172,6 +174,11 @@ export function CreditCardTile({
                 ? `Dia ${String(card.closingDay).padStart(2, '0')}`
                 : '—'}
             </p>
+            {card.dueDay ? (
+              <p className='mt-0.5 text-xs text-muted-foreground'>
+                Vence dia&nbsp;{String(card.dueDay).padStart(2, '0')}
+              </p>
+            ) : null}
             {card.pendingClosingDay != null ? (
               <p className='mt-1 text-xs text-muted-foreground'>
                 Próximo ciclo: dia{' '}
@@ -189,7 +196,7 @@ export function CreditCardTile({
 
         {limit !== null ? (
           <div className='relative mt-5 space-y-2'>
-            <div className='flex items-center justify-between text-xs'>
+            <div className='flex flex-wrap items-center justify-between gap-x-3 text-xs'>
               <span className='text-muted-foreground'>Comprometido</span>
               <span className={cn('font-medium', tone.accent)}>
                 {formatPercent(percent / 100)} · {formatCurrency(committed)}

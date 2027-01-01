@@ -18,6 +18,7 @@ export function serializeCard(card: Card, committedAmount = 0) {
     limit: card.limit == null ? null : Number(card.limit),
     closingDay: card.closingDay,
     pendingClosingDay: card.pendingClosingDay,
+    dueDay: card.dueDay,
     archivedAt: card.archivedAt,
     expiresAt: card.expiresAt,
     lastInvoicedOn: card.lastInvoicedOn,

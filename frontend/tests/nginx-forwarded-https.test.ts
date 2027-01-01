@@ -53,3 +53,17 @@ test('OAuth token client JWT audience uses its public /api/oauth/token endpoint'
   assert.match(apiLocation, /rewrite\s+\^\/api\/\(\.\*\)\$\s+\/\$1\s+break;/);
   assert.ok(apiLocation.indexOf('rewrite ^/api/oauth/token$') < apiLocation.indexOf('rewrite ^/api/(.*)$'), 'Public OAuth token path must take precedence');
 });
+
+test('app files are compressed and cached, but API responses are never compressed', () => {
+  const block = (start: string) =>
+    nginx.split(`  location ${start} {`)[1]?.split('\n  }')[0] ?? '';
+  const assets = block('/assets/');
+  assert.match(assets, /gzip on;/);
+  assert.match(assets, /expires 1y;/);
+  assert.match(assets, /try_files \$uri =404;/);
+  assert.match(block('/'), /expires -1;/);
+  assert.doesNotMatch(block('/api/'), /gzip/);
+  // add_header inside a location drops every inherited security header.
+  assert.doesNotMatch(assets, /^\s*add_header/m);
+  assert.doesNotMatch(block('/'), /^\s*add_header/m);
+});

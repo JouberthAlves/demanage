@@ -7,12 +7,15 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { EXPENSE_FREQUENCY_LABELS } from '@/data/labels';
+import { EXPENSE_FREQUENCY_LABELS, MONTH_LABELS } from '@/data/labels';
 import { getCardTone } from '@/lib/card-tone';
-import { expensePayState, expenseStatusNote } from '@/lib/expense-pay-state';
+import type { ExpenseMonthRow } from '@/lib/expense-month';
+import { expensePayState } from '@/lib/expense-pay-state';
 import { formatExpensePaymentLabel } from '@/lib/expense-splits';
 import { formatCurrency } from '@/lib/format';
+import { installmentProgress } from '@/lib/installments';
 import { formatDayKeyBr } from '@/lib/schedule-labels';
+import { cn } from '@/lib/utils';
 import type { Card, RecurringExpense } from '@/types/finance';
 
 import { ExpenseCategoryBadge } from './expense-category-badge';
@@ -20,7 +23,7 @@ import { expenseDiscountLabel } from './expense-labels';
 import { ExpenseRowActions } from './expense-row-actions';
 
 type ExpenseTableProps = {
-  expenses: RecurringExpense[];
+  rows: ExpenseMonthRow[];
   cards: Card[];
   now: Date;
   pending: boolean;
@@ -49,16 +52,33 @@ function PaymentCell({
           style={{ backgroundColor: getCardTone(card).fill }}
         />
       ) : null}
-      <span className='min-w-0 break-words [overflow-wrap:anywhere]'>
+      <span className='line-clamp-3 min-w-20 whitespace-normal [overflow-wrap:anywhere]'>
         {label}
       </span>
     </span>
   );
 }
 
+/** "3 de 12 · set/2027" for installments, the end date for the rest. */
+function endLabel(expense: RecurringExpense, now: Date) {
+  if (expense.frequency === 'unica' || expense.isInvoice) return '—';
+  const progress = installmentProgress(expense, now);
+  if (!progress) return formatDayKeyBr(expense.endsAt) ?? '—';
+  const [year, month] = progress.lastMonth.split('-');
+  const name = MONTH_LABELS[Number(month)]?.slice(0, 3).toLowerCase();
+  return `${progress.paid} de ${progress.total} · ${name}/${year}`;
+}
+
+/**
+ * Left out while they would push the value and the actions out of sight. In
+ * rem (1400 px), so a bigger browser font also moves the limit.
+ */
+const FROM_1400 = 'max-[87.5rem]:hidden';
+const FROM_XL = 'max-xl:hidden';
+
 /** Desktop table of expenses. */
 export function ExpenseTable({
-  expenses,
+  rows,
   cards,
   now,
   pending,
@@ -67,55 +87,62 @@ export function ExpenseTable({
   onDelete,
 }: ExpenseTableProps) {
   return (
-    <div className='hidden max-h-[70vh] overflow-auto rounded-xl border border-border bg-black/15 md:block'>
+    <div className='hidden max-h-[70vh] overflow-auto rounded-xl border border-border bg-black/15 lg:block'>
       <Table>
         <TableHeader className='sticky top-0 z-10 bg-card'>
           <TableRow className='hover:bg-transparent'>
             <TableHead>Nome</TableHead>
             <TableHead>Categoria</TableHead>
-            <TableHead>Frequência</TableHead>
-            <TableHead>Cartão</TableHead>
-            <TableHead>Desconto</TableHead>
+            <TableHead className={FROM_1400}>Frequência</TableHead>
+            <TableHead className={FROM_XL}>Cartão</TableHead>
+            <TableHead className={FROM_1400}>Desconto</TableHead>
             <TableHead>Término</TableHead>
             <TableHead className='text-right'>Valor</TableHead>
             <TableHead className='w-40 text-right'>Ações</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {expenses.map((expense) => {
-            const showEndsAt =
-              expense.frequency !== 'unica' && !expense.isInvoice;
+          {rows.map((row) => {
+            const { expense } = row;
             return (
               <TableRow key={expense.id}>
-                <TableCell className='font-medium'>
+                <TableCell className='min-w-40 font-medium whitespace-normal [overflow-wrap:anywhere]'>
                   {expense.name}
                   <StatusNote
-                    note={expenseStatusNote(expense, now)}
+                    note={
+                      expense.isInvoice && row.note?.tone === 'warn'
+                        ? { ...row.note, text: `Falta pagar, ${row.support}` }
+                        : row.note
+                    }
                     className='mt-0.5'
                   />
                 </TableCell>
                 <TableCell>
-                  <ExpenseCategoryBadge expense={expense} />
+                  <ExpenseCategoryBadge expense={expense} className='max-w-40' />
                 </TableCell>
-                <TableCell className='text-muted-foreground'>
+                <TableCell className={cn('text-muted-foreground', FROM_1400)}>
                   {EXPENSE_FREQUENCY_LABELS[expense.frequency]}
                 </TableCell>
-                <TableCell>
+                <TableCell className={FROM_XL}>
                   <PaymentCell expense={expense} cards={cards} />
                 </TableCell>
-                <TableCell className='text-muted-foreground'>
+                <TableCell className={cn('text-muted-foreground', FROM_1400)}>
                   {expenseDiscountLabel(expense) ?? '—'}
                 </TableCell>
                 <TableCell className='text-muted-foreground'>
-                  {showEndsAt ? (formatDayKeyBr(expense.endsAt) ?? '—') : '—'}
+                  {endLabel(expense, now)}
                 </TableCell>
                 <TableCell className='text-right font-semibold'>
-                  {formatCurrency(expense.amount)}
+                  {formatCurrency(row.amount)}
                 </TableCell>
                 <TableCell className='text-right'>
                   <ExpenseRowActions
                     expense={expense}
-                    payState={expensePayState(expense, now, pending)}
+                    payState={
+                      row.current || row.payable
+                        ? expensePayState(expense, now, pending)
+                        : null
+                    }
                     pending={pending}
                     onPay={() => onPay(expense)}
                     onEdit={() => onEdit(expense)}

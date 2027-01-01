@@ -73,6 +73,10 @@ test('full App preserves rotated recovery code through authenticated session rem
       },
     });
     const { App } = await import('@/App');
+    // Loaded on demand by the app: left to the last click, the import would
+    // outlive this test and its fake window.
+    await import('@/pages/dashboard-page');
+    await import('@/components/quick-entry/quick-entry');
     const { createRoot } = await import('react-dom/client');
     const host = browser.document.createElement('div') as unknown as HTMLDivElement;
     browser.document.body.appendChild(host as unknown as InstanceType<typeof browser.HTMLElement>);

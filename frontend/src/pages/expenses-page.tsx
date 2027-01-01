@@ -1,171 +1,254 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Receipt } from 'lucide-react';
 
+import { formatLongMonth } from '@/components/calendar/format-day';
+import { useCalendarMonth } from '@/components/calendar/use-calendar-month';
 import {
   ExpenseDeleteDialog,
   ExpensePayDialog,
 } from '@/components/expenses/expense-confirm-dialogs';
+import { ExpenseDetailSheet } from '@/components/expenses/expense-detail-sheet';
 import { ExpenseFiltersBar } from '@/components/expenses/expense-filters-bar';
 import { ExpenseFormDialog } from '@/components/expenses/expense-form-dialog';
-import { ExpenseListCard } from '@/components/expenses/expense-list-card';
+import { ExpenseMonthList } from '@/components/expenses/expense-month-list';
 import { ExpenseSummaryHero } from '@/components/expenses/expense-summary-hero';
 import { ExpenseTable } from '@/components/expenses/expense-table';
 import { useExpenseActions } from '@/components/expenses/use-expense-actions';
-import { PageHeader } from '@/components/layout/page-header';
+import { useExpenseMonth } from '@/components/expenses/use-expense-month';
+import { useReturnFocus } from '@/components/expenses/use-return-focus';
 import { SectionPanel } from '@/components/layout/section-panel';
-import { PiggyCashStatus } from '@/components/shared/piggy-cash-status';
 import {
   ListEmpty,
   ListError,
   ListFooter,
   ListLoading,
+  ListNotice,
 } from '@/components/shared/schedule-form/list-parts';
 import { Button } from '@/components/ui/button';
-import { useCardList } from '@/hooks/use-cards';
-import { useExpenses } from '@/hooks/use-expenses';
 import { useFinancialNow } from '@/hooks/use-financial-now';
 import { useMonthlyExpenses } from '@/hooks/use-monthly-history';
-import { usePiggyCashMovements } from '@/hooks/use-piggy-banks';
-import { expenseContributionThisMonth } from '@/lib/expense-schedule';
-import { matchesListFilter } from '@/lib/list-filter';
+import { todayKey } from '@/lib/dates';
+import { ALL_MONTHS } from '@/lib/expense-month';
 import type { RecurringExpense } from '@/types/finance';
 
 export function ExpensesPage() {
-  const { data: expenses = [], isLoading, isError } = useExpenses();
-  const cards = useCardList();
-  const total = useMonthlyExpenses();
-  const piggyCash = usePiggyCashMovements();
   const now = useFinancialNow();
+  const today = todayKey(now);
+  const currentMonth = today.slice(0, 7);
+  const list = useExpenseMonth(today);
+  const { month, rows, filtered, filteredTotal } = list;
   const actions = useExpenseActions(now);
 
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<RecurringExpense | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const focus = useReturnFocus(rows);
 
-  const filtered = useMemo(
-    () =>
-      expenses.filter((expense) =>
-        matchesListFilter(expense, expense.category, search, category),
-      ),
-    [expenses, search, category],
-  );
+  const openRow = rows.find((row) => row.expense.id === openId) ?? null;
+  // Deleted or moved to another month: forget it, or picking that month later
+  // would open the sheet by itself.
+  if (openId !== null && !openRow) setOpenId(null);
 
-  const filteredTotal = useMemo(
-    () =>
-      filtered.reduce(
-        (sum, expense) => sum + expenseContributionThisMonth(expense, now),
-        0,
-      ),
-    [filtered, now],
-  );
+  // Same source as the calendar, so both pages show the same "Falta pagar".
+  const summaryMonth = month === ALL_MONTHS ? currentMonth : month;
+  const calendar = useCalendarMonth(summaryMonth, today);
+  const summary =
+    calendar.isError || calendar.isPending ? undefined : calendar.data?.summary;
+  const monthlyTotal = useMonthlyExpenses();
+  const total =
+    summaryMonth !== currentMonth
+      ? (summary?.expense ?? null)
+      : calendar.cashReady
+        ? monthlyTotal
+        : null;
+
+  // One button per screen: it brings back everything that failed.
+  const retry = {
+    retrying: list.isFetching || (calendar.isError && calendar.isFetching),
+    onRetry: () => {
+      if (list.isError) void list.refetch();
+      if (calendar.isError) void calendar.refetch();
+    },
+  };
+  const listFailed = list.isError && !list.loaded;
+  const notice = listFailed
+    ? null
+    : list.isError
+      ? 'Não foi possível atualizar. A lista pode estar desatualizada.'
+      : !calendar.isError
+        ? null
+        : total === null
+          ? 'Não foi possível somar este mês.'
+          : 'Não foi possível calcular quanto falta pagar.';
 
   function openForm(expense: RecurringExpense | null) {
+    if (expense) focus.remember(expense.id);
     setEditing(expense);
     setDialogOpen(true);
   }
 
-  return (
-    <div className='space-y-6'>
-      <title>Despesas | deManage</title>
-      <PageHeader
-        title='Despesas'
-        description='Assinaturas, parcelas, dívidas e outros gastos recorrentes.'
-        actions={
-          <Button onClick={() => openForm(null)} className='rounded-lg'>
-            <Plus className='size-4' />
-            Nova despesa
-          </Button>
+  function askPay(expense: RecurringExpense) {
+    focus.remember(expense.id, true);
+    actions.askPay(expense);
+  }
+
+  function askDelete(expense: RecurringExpense) {
+    focus.remember(expense.id);
+    actions.askDelete(expense);
+  }
+
+  const empty = !list.hasExpenses
+    ? {
+        title: 'Nenhuma despesa ainda',
+        description: 'As despesas que você cadastrar aparecem aqui.',
+      }
+    : list.filtering
+      ? {
+          title: 'Nenhuma despesa encontrada',
+          description: 'Mude a busca, a categoria ou o mês.',
         }
-      />
+      : {
+          title: `Nada em ${formatLongMonth(summaryMonth).toLowerCase()}`,
+          description: 'Escolha outro mês ou cadastre uma despesa.',
+        };
 
-      {!piggyCash.data || piggyCash.isError ? (
-        <PiggyCashStatus
-          isError={piggyCash.isError}
-          isFetching={piggyCash.isFetching}
-          onRetry={() => void piggyCash.refetch()}
-        />
-      ) : (
-        <ExpenseSummaryHero
-          count={expenses.length}
-          total={total}
-          filteredTotal={filteredTotal}
-        />
-      )}
+  return (
+    <div>
+      <title>Despesas | deManage</title>
+      <div className='mb-4 flex flex-wrap items-center justify-between gap-4 md:mb-6 md:items-start'>
+        <div className='min-w-0 space-y-1'>
+          <h1
+            id={focus.titleId}
+            tabIndex={-1}
+            className='text-2xl font-semibold tracking-tight outline-none sm:text-3xl'
+          >
+            Despesas
+          </h1>
+          <p className='text-sm text-muted-foreground max-md:hidden'>
+            Assinaturas, parcelas, dívidas e outros gastos, mês a mês.
+          </p>
+        </div>
+        <Button
+          onClick={() => openForm(null)}
+          className='rounded-lg max-md:h-11'
+        >
+          <Plus className='size-4' />
+          Nova despesa
+        </Button>
+      </div>
 
-      <SectionPanel>
+      <SectionPanel className='max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:shadow-none'>
         <ExpenseFiltersBar
-          search={search}
-          onSearchChange={setSearch}
-          category={category}
-          onCategoryChange={setCategory}
+          month={month}
+          months={list.months}
+          currentMonth={currentMonth}
+          onMonthChange={list.setMonth}
+          search={list.search}
+          onSearchChange={list.setSearch}
+          category={list.category}
+          onCategoryChange={list.setCategory}
+          customTags={list.customTags}
         />
 
-        {isLoading ? (
+        {notice ? <ListNotice message={notice} {...retry} /> : null}
+        {calendar.isError && total === null ? null : (
+          <ExpenseSummaryHero
+            month={month}
+            currentMonth={currentMonth}
+            total={total}
+            open={summary?.open ?? null}
+            filteredTotal={filteredTotal}
+          />
+        )}
+
+        {listFailed ? (
+          <ListError
+            message='Não foi possível carregar as despesas.'
+            {...retry}
+          />
+        ) : !list.loaded ? (
           <ListLoading />
-        ) : isError ? (
-          <ListError message='Não foi possível carregar as despesas.' />
         ) : filtered.length === 0 ? (
           <ListEmpty
             icon={Receipt}
             iconClassName='text-neon-amber'
             iconBoxClassName='bg-neon-amber/10'
-            title='Nenhuma despesa encontrada'
-            description='Ajuste o filtro ou cadastre uma nova recorrência.'
+            title={empty.title}
+            description={empty.description}
+            action={
+              list.filtering ? (
+                <Button
+                  variant='secondary'
+                  className='mt-1 max-md:h-11'
+                  onClick={list.clearFilters}
+                >
+                  Limpar filtros
+                </Button>
+              ) : null
+            }
           />
         ) : (
           <>
-            <div className='space-y-3 md:hidden'>
-              {filtered.map((expense) => (
-                <ExpenseListCard
-                  key={expense.id}
-                  expense={expense}
-                  cards={cards}
-                  now={now}
-                  pending={actions.pending}
-                  onPay={() => actions.askPay(expense)}
-                  onEdit={() => openForm(expense)}
-                  onDelete={() => actions.askDelete(expense)}
-                />
-              ))}
-            </div>
-            <ExpenseTable
-              expenses={filtered}
-              cards={cards}
+            <ExpenseMonthList
+              rows={filtered}
+              month={month}
+              currentMonth={currentMonth}
               now={now}
               pending={actions.pending}
-              onPay={actions.askPay}
-              onEdit={openForm}
-              onDelete={actions.askDelete}
+              onPay={askPay}
+              onOpen={(expense) => {
+                focus.remember(expense.id);
+                setOpenId(expense.id);
+              }}
             />
+            <ExpenseTable
+              rows={filtered}
+              cards={list.cards}
+              now={now}
+              pending={actions.pending}
+              onPay={askPay}
+              onEdit={openForm}
+              onDelete={askDelete}
+            />
+            <ListFooter count={filtered.length} noun='despesa' />
           </>
         )}
-
-        <ListFooter
-          count={filtered.length}
-          noun='despesa'
-          filteredTotal={filteredTotal}
-          total={total}
-        />
       </SectionPanel>
 
+      <ExpenseDetailSheet
+        row={openRow}
+        cards={list.cards}
+        now={now}
+        pending={actions.pending}
+        onClose={() => setOpenId(null)}
+        onPay={askPay}
+        onEdit={openForm}
+        onDelete={askDelete}
+        onCloseAutoFocus={focus.restore}
+      />
       <ExpenseFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         expense={editing}
+        onCloseAutoFocus={editing ? focus.restore : undefined}
       />
       <ExpensePayDialog
         expense={actions.confirmPay}
         now={now}
         pending={actions.pending}
-        onCancel={() => actions.askPay(null)}
+        onCancel={() => {
+          focus.cancelPay();
+          actions.askPay(null);
+        }}
         onConfirm={actions.runPay}
+        onCloseAutoFocus={focus.restore}
       />
       <ExpenseDeleteDialog
         expense={actions.confirmDelete}
         pending={actions.pending}
         onCancel={() => actions.askDelete(null)}
         onConfirm={actions.runDelete}
+        onCloseAutoFocus={focus.restore}
       />
     </div>
   );

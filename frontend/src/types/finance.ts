@@ -4,6 +4,8 @@ export type Card = {
   limit?: number;
   closingDay?: number;
   pendingClosingDay?: number | null;
+  /** Day the invoice is paid; without it only the closing day is known. */
+  dueDay?: number;
   expiresAt?: string;
   lastInvoicedOn?: string;
   lastBillingProcessedAt?: string | null;

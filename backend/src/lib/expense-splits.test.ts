@@ -25,6 +25,7 @@ function historicalCommitmentDb(options: { invalidSnapshot?: boolean } = {}) {
     closingDay: 20,
     pendingClosingDay: null,
     pendingClosingDaySetAt: null,
+    dueDay: null,
     createdAt: at('2026-01-01'),
     updatedAt: at('2026-01-01'),
     archivedAt: null,
@@ -102,6 +103,32 @@ test('card commitment reserves January R$100 in January 20–February 20 open cy
   });
 });
 
+test('card commitment counts purchases older than the card until its first closing', async () => {
+  const createdAt = at('2026-12-14');
+  const newCard = (lastInvoicedOn: Date | null) => ({
+    id: 'c1', userId: 'user-1', closingDay: 20, createdAt, lastInvoicedOn,
+    lastBillingProcessedAt: null, minimumNextClosingOn: null,
+  });
+  const purchase = (id: string, day: string) => ({
+    id, amount: '500', cardId: 'c1', isInvoice: false, frequency: 'unica',
+    startsAt: null, endsAt: null, occurredAt: at(day), dueDay: null,
+    createdAt, archivedAt: null, splits: [], obligationVersions: [],
+  });
+  const committed = async (lastInvoicedOn: Date | null, days: string[], asOf: Date) =>
+    (await getCommittedByCard({
+      userId: 'user-1',
+      asOf,
+      tx: {
+        card: { findMany: async () => [newCard(lastInvoicedOn)] },
+        expense: { findMany: async () => days.map((day) => purchase(day, day)) },
+      } as unknown as Prisma.TransactionClient,
+    })).get('c1');
+
+  // The one of the registration day belongs to the open cycle, once.
+  assert.equal(await committed(null, ['2026-12-10', '2026-12-14'], at('2026-12-14')), 1000);
+  assert.equal(await committed(at('2026-12-20'), ['2026-12-10'], at('2026-12-21')), 0);
+});
+
 test('card commitment fails closed on a malformed persisted obligation snapshot', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: at('2026-02-05') });
   await assert.rejects(
@@ -115,7 +142,7 @@ test('P2: a weekly edit must reserve January history plus three February charges
   const card: Card = {
     id: 'card-500', userId: 'user-1', name: 'Limite R$500',
     limit: new Prisma.Decimal(500), closingDay: 20,
-    pendingClosingDay: null, pendingClosingDaySetAt: null,
+    pendingClosingDay: null, pendingClosingDaySetAt: null, dueDay: null,
     createdAt: at('2026-01-01'), updatedAt: asOf,
     archivedAt: null, expiresAt: null,
     lastInvoicedOn: at('2026-01-20'), lastBillingProcessedAt: at('2026-01-21'),
@@ -182,7 +209,7 @@ test('P2: a moved split still validates historical obligations on the old card',
   const asOf = at('2026-02-06');
   const card = (id: string): Card => ({
     id, userId: 'user-1', name: id, limit: new Prisma.Decimal(500),
-    closingDay: 20, pendingClosingDay: null, pendingClosingDaySetAt: null,
+    closingDay: 20, pendingClosingDay: null, pendingClosingDaySetAt: null, dueDay: null,
     minimumNextClosingOn: null, archivedAt: null, expiresAt: null,
     lastInvoicedOn: at('2026-01-20'), lastBillingProcessedAt: at('2026-01-21'),
     createdAt: at('2026-01-01'), updatedAt: asOf,
@@ -212,7 +239,7 @@ test('P2: schedule-only monthly-to-weekly edit exposes a hidden historical card 
   const asOf = at('2026-02-06');
   const card: Card = {
     id: 'card', userId: 'user', name: 'Card R$500', limit: new Prisma.Decimal(500),
-    closingDay: 20, pendingClosingDay: null, pendingClosingDaySetAt: null,
+    closingDay: 20, pendingClosingDay: null, pendingClosingDaySetAt: null, dueDay: null,
     minimumNextClosingOn: null, archivedAt: null, expiresAt: null,
     lastInvoicedOn: at('2026-01-20'), lastBillingProcessedAt: at('2026-01-21'),
     createdAt: at('2026-01-01'), updatedAt: asOf,
@@ -248,7 +275,7 @@ test('prospective projection ignores unrelated already-overdrawn cards for PIX-o
   const card: Card = {
     id: 'unrelated', userId: 'user', name: 'Already overdrawn',
     limit: new Prisma.Decimal(100), closingDay: 20,
-    pendingClosingDay: null, pendingClosingDaySetAt: null,
+    pendingClosingDay: null, pendingClosingDaySetAt: null, dueDay: null,
     minimumNextClosingOn: null, archivedAt: null, expiresAt: null,
     lastInvoicedOn: at('2026-01-20'), lastBillingProcessedAt: at('2026-01-21'),
     createdAt: at('2026-01-01'), updatedAt: asOf,

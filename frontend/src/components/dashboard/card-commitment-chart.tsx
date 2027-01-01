@@ -32,7 +32,7 @@ export function CardCommitmentChart() {
 
   if (data.length === 0) {
     return (
-      <div className='flex h-72 items-center justify-center text-sm text-muted-foreground'>
+      <div className='flex min-h-44 items-center justify-center text-center text-sm text-muted-foreground'>
         Cadastre cartões com limite e vincule despesas para ver o
         comprometimento.
       </div>
@@ -43,11 +43,13 @@ export function CardCommitmentChart() {
     data.reduce((sum, item) => sum + item.percent, 0) / data.length;
 
   return (
-    <div className='flex h-72 flex-col items-center justify-center gap-4'>
-      <div className='relative h-48 w-full'>
+    <div className='flex items-center justify-center gap-4 max-[359px]:flex-col lg:min-h-64 lg:flex-col'>
+      <div className='relative size-32 shrink-0 lg:h-44 lg:w-full'>
         <div className='pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center'>
-          <span className='text-sm text-muted-foreground'>Média</span>
-          <span className='text-lg font-semibold tabular-nums'>
+          <span className='text-xs text-muted-foreground lg:text-sm'>
+            Média
+          </span>
+          <span className='text-sm font-semibold tabular-nums lg:text-lg'>
             {formatPercent(average / 100)}
           </span>
         </div>
@@ -112,7 +114,7 @@ export function CardCommitmentChart() {
         </div>
       </div>
 
-      <div className='w-full space-y-2'>
+      <div className='w-full min-w-0 space-y-2'>
         {data.map((item) => (
           <div
             key={item.id}

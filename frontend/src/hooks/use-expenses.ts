@@ -11,8 +11,6 @@ import {
 import { invalidateDomain, queryKeys } from '@/lib/query-keys';
 import type { RecurringExpense } from '@/types/finance';
 
-const NO_EXPENSES: RecurringExpense[] = [];
-
 export function useExpenses(enabled = true) {
   return useQuery({
     queryKey: queryKeys.expenses,
@@ -20,11 +18,6 @@ export function useExpenses(enabled = true) {
     enabled,
     staleTime: 60_000,
   });
-}
-
-/** Loaded expenses, or a stable empty list while loading. */
-export function useExpenseList() {
-  return useExpenses().data ?? NO_EXPENSES;
 }
 
 function useExpenseMutation<TVariables, TResult>(

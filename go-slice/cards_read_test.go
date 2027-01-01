@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -40,9 +41,23 @@ func TestCardReadSerializationMatchesExpressFieldsAndUsesInjectedTime(t *testing
 	if err != nil {
 		t.Fatalf("marshal card projection: %v", err)
 	}
-	want := `{"id":"card-a","name":"Cartão azul","limit":100.00,"closingDay":5,"pendingClosingDay":null,"archivedAt":null,"expiresAt":"2026-06-06T02:59:59.000Z","lastInvoicedOn":"2026-05-05T12:00:00.000Z","lastBillingProcessedAt":null,"createdAt":"2026-05-01T12:00:00.000Z","updatedAt":"2026-05-02T12:00:00.000Z","committed":33.33,"available":66.67,"maxChargesPerCycle":{"unica":1,"mensal":1,"semanal":5},"expired":false}`
+	want := `{"id":"card-a","name":"Cartão azul","limit":100.00,"closingDay":5,"pendingClosingDay":null,"dueDay":null,"archivedAt":null,"expiresAt":"2026-06-06T02:59:59.000Z","lastInvoicedOn":"2026-05-05T12:00:00.000Z","lastBillingProcessedAt":null,"createdAt":"2026-05-01T12:00:00.000Z","updatedAt":"2026-05-02T12:00:00.000Z","committed":33.33,"available":66.67,"maxChargesPerCycle":{"unica":1,"mensal":1,"semanal":5},"expired":false}`
 	if string(encoded) != want {
 		t.Fatalf("card JSON = %s, want %s", encoded, want)
+	}
+
+	card.DueDay = cardReadIntPtr(25)
+	projected, err = serializeCardAt(card, money(3333), now)
+	if err != nil {
+		t.Fatalf("serialize card with due day: %v", err)
+	}
+	encoded, err = json.Marshal(projected)
+	if err != nil {
+		t.Fatalf("marshal card projection with due day: %v", err)
+	}
+	want = strings.Replace(want, `"dueDay":null`, `"dueDay":25`, 1)
+	if string(encoded) != want {
+		t.Fatalf("card JSON with due day = %s, want %s", encoded, want)
 	}
 }
 
@@ -102,6 +117,40 @@ func TestCardReadCommitmentCountsSplitRecurringAndLateOneOffChargesInSaoPaulo(t 
 	}
 	if got, want := committed[card.ID], money(1731); got != want {
 		t.Fatalf("committed = %d cents, want %d cents", got, want)
+	}
+}
+
+func TestCardReadCommitmentCountsPurchasesOlderThanTheCardUntilTheFirstClosing(t *testing.T) {
+	cardID := "card-a"
+	purchase := func(day string) cardReadExpense {
+		return cardReadExpense{
+			Amount:     money(50000),
+			Frequency:  "unica",
+			OccurredAt: cardReadTimePtr(day + "T15:00:00.000Z"),
+			CreatedAt:  cardReadTime("2026-12-14T15:00:00.000Z"),
+			CardID:     &cardID,
+		}
+	}
+	card := cardReadRecord{
+		ID: cardID, ClosingDay: 20, CreatedAt: cardReadTime("2026-12-14T15:00:00.000Z"),
+	}
+	asOf := time.Date(2026, time.December, 14, 16, 0, 0, 0, time.UTC)
+	committed, err := committedByCardAt([]cardReadRecord{card}, []cardReadExpense{purchase("2026-12-10"), purchase("2026-12-14")}, asOf)
+	if err != nil {
+		t.Fatalf("calculate card commitment: %v", err)
+	}
+	// The one of the registration day belongs to the open cycle, once.
+	if got, want := committed[cardID], money(100000); got != want {
+		t.Fatalf("committed = %d cents, want %d cents", got, want)
+	}
+
+	card.LastInvoicedOn = cardReadTimePtr("2026-12-20T12:00:00.000Z")
+	committed, err = committedByCardAt([]cardReadRecord{card}, []cardReadExpense{purchase("2026-12-10")}, asOf.AddDate(0, 0, 7))
+	if err != nil {
+		t.Fatalf("calculate card commitment after the first closing: %v", err)
+	}
+	if got := committed[cardID]; got != 0 {
+		t.Fatalf("committed after the first closing = %d cents, want 0", got)
 	}
 }
 

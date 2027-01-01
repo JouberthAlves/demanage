@@ -191,16 +191,16 @@ function PiggyMoneyForm({
               }
               aria-describedby='piggy-skip-balance-deduction-description'
             />
-            <div className='space-y-1'>
+            <div>
               <Label
                 htmlFor='piggy-skip-balance-deduction'
-                className='cursor-pointer leading-snug'
+                className='cursor-pointer leading-snug max-md:-my-3 max-md:py-3'
               >
                 Não descontar este valor do meu saldo
               </Label>
               <p
                 id='piggy-skip-balance-deduction-description'
-                className='text-xs text-muted-foreground'
+                className='mt-1 text-xs text-muted-foreground'
               >
                 Marcando esta opção, o cofrinho recebe o valor sem criar uma
                 despesa no mês atual. Saques normais devolvem ao saldo; para

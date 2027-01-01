@@ -36,6 +36,7 @@ function EditDeleteButtons({
       <Button
         variant='ghost'
         size='icon-sm'
+        className='max-md:size-11'
         aria-label={`Editar ${income.name}`}
         onClick={onEdit}
       >
@@ -44,6 +45,7 @@ function EditDeleteButtons({
       <Button
         variant='ghost'
         size='icon-sm'
+        className='max-md:size-11'
         aria-label={`Excluir ${income.name}`}
         disabled={deletePending}
         onClick={onDelete}
@@ -90,8 +92,9 @@ export function IncomeRowActions({
             <Button
               variant='secondary'
               size='sm'
-              className='rounded-lg'
+              className='rounded-lg max-md:h-11 max-md:px-4'
               disabled={receiptPending}
+              aria-label={`Já recebi: ${income.name}`}
               onClick={() => onReceipt(income, 'received')}
             >
               Já recebi
@@ -101,8 +104,9 @@ export function IncomeRowActions({
             <Button
               variant='ghost'
               size='sm'
-              className='rounded-lg'
+              className='rounded-lg max-md:h-11 max-md:px-4'
               disabled={receiptPending}
+              aria-label={`${salaryWaitLabel(status)}: ${income.name}`}
               onClick={() => onReceipt(income, 'waiting')}
             >
               {salaryWaitLabel(status)}
@@ -115,8 +119,9 @@ export function IncomeRowActions({
         <Button
           variant={status.oneOffReceipt ? 'ghost' : 'secondary'}
           size='sm'
-          className='rounded-lg'
+          className='rounded-lg max-md:h-11 max-md:px-4'
           disabled={receiptPending}
+          aria-label={`${status.oneOffReceipt ? 'Desfazer recebimento' : 'Já recebi'}: ${income.name}`}
           onClick={() =>
             status.oneOffReceipt
               ? onReceipt(income, 'waiting', status.oneOffReceipt.month)

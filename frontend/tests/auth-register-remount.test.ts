@@ -72,6 +72,10 @@ test('A01 App and real router keep recovery code through session remount until e
       },
     });
     const { App } = await import('@/App');
+    // Loaded on demand by the app: left to the last click, the import would
+    // outlive this test and its fake window.
+    await import('@/pages/dashboard-page');
+    await import('@/components/quick-entry/quick-entry');
     const { createRoot } = await import('react-dom/client');
     // Happy DOM implements the browser DOM, but its TypeScript declarations are
     // distinct from lib.dom types expected by React and querySelector generics.

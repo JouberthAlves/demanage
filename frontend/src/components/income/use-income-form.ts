@@ -6,6 +6,7 @@ import { useCreateEntry, useUpdateEntry } from '@/hooks/use-entries';
 import { useFinancialNow } from '@/hooks/use-financial-now';
 import { getApiErrorMessage } from '@/lib/api-error';
 import {
+  applyIncomeChanges,
   applyIncomeFrequency,
   buildIncomePayload,
   emptyIncomeForm,
@@ -17,23 +18,33 @@ import type { Income, IncomeFrequency } from '@/types/finance';
 
 type UseIncomeFormArgs = {
   income: Income | null;
+  /** Starting values of a new income, instead of the blank form. */
+  initial?: IncomeFormState;
   onDone: () => void;
 };
 
 /** State and submit handler of the income form. */
-export function useIncomeForm({ income, onDone }: UseIncomeFormArgs) {
+export function useIncomeForm({
+  income,
+  initial,
+  onDone,
+}: UseIncomeFormArgs) {
   const now = useFinancialNow();
   const createEntry = useCreateEntry();
   const updateEntry = useUpdateEntry();
   const [form, setForm] = useState<IncomeFormState>(() =>
-    income ? formFromIncome(income, now) : emptyIncomeForm(now),
+    income
+      ? formFromIncome(income, now)
+      : (initial ?? emptyIncomeForm(now)),
   );
   const [error, setError] = useState<FormFieldError | null>(null);
   const previousStartsAt = income?.startsAt ?? null;
 
   function patch(changes: Partial<IncomeFormState>) {
     setError(null);
-    setForm((current) => ({ ...current, ...changes }));
+    setForm((current) =>
+      applyIncomeChanges(current, changes, { now, previousStartsAt }),
+    );
   }
 
   function setFrequency(frequency: IncomeFrequency) {

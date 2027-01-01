@@ -23,6 +23,8 @@ type CustomTagFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   scope: CustomTagScope;
   onCreated: (tag: CustomTag) => void;
+  /** Id of the field that opened it, which is remounted meanwhile. */
+  returnFocusTo?: string;
 };
 
 export function CustomTagFormDialog({
@@ -30,10 +32,19 @@ export function CustomTagFormDialog({
   onOpenChange,
   scope,
   onCreated,
+  returnFocusTo,
 }: CustomTagFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='rounded-xl sm:max-w-sm'>
+      <DialogContent
+        className='rounded-xl sm:max-w-sm'
+        onCloseAutoFocus={(event) => {
+          const field = returnFocusTo && document.getElementById(returnFocusTo);
+          if (!field) return;
+          event.preventDefault();
+          field.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Novo tipo</DialogTitle>
           <DialogDescription>
@@ -65,6 +76,9 @@ function CustomTagForm({ scope, onCreated, onDone }: CustomTagFormProps) {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    // A portal, but still inside the expense or income form for React: without
+    // this, creating the tag also saves that form.
+    event.stopPropagation();
 
     if (!name.trim()) {
       toast.error('Informe o nome do tipo');
@@ -119,7 +133,7 @@ function CustomTagForm({ scope, onCreated, onDone }: CustomTagFormProps) {
                 aria-label={`Cor ${option}`}
                 aria-pressed={selected}
                 onClick={() => setColor(option)}
-                className='flex size-9 items-center justify-center rounded-lg border border-border transition-transform hover:scale-105'
+                className='flex size-9 items-center justify-center rounded-lg border border-border transition-transform hover:scale-105 max-md:h-11 max-md:w-full motion-reduce:transition-none'
                 style={{
                   backgroundColor: `${option}22`,
                   boxShadow: selected ? `0 0 0 2px ${option}` : undefined,

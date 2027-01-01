@@ -24,7 +24,10 @@ export function useCardsOverview() {
     cards,
     totalLimit,
     totalCommitted,
-    isLoading: cardsQuery.isLoading,
+    /** False until the first answer: an empty list means nothing before it. */
+    loaded: cardsQuery.data !== undefined,
     isError: cardsQuery.isError,
+    isFetching: cardsQuery.isFetching,
+    refetch: cardsQuery.refetch,
   };
 }

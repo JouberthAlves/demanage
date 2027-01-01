@@ -30,7 +30,7 @@ export function IncomeExpenseAreaChart({
     currentExpense === 0
   ) {
     return (
-      <div className='flex h-72 flex-col items-center justify-center gap-3 px-6 text-center'>
+      <div className='flex min-h-44 flex-col items-center justify-center gap-3 px-6 text-center'>
         <div className='flex size-12 items-center justify-center rounded-2xl bg-neon-amber/10'>
           <CalendarClock className='size-6 text-neon-amber' />
         </div>
@@ -51,11 +51,11 @@ export function IncomeExpenseAreaChart({
   const data = incomeExpenseAreaData(history, currentIncome, currentExpense);
 
   return (
-    <div className='h-72 w-full'>
+    <div className='h-44 w-full lg:h-64'>
       <ResponsiveContainer width='100%' height='100%'>
         <AreaChart
           data={data}
-          margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+          margin={{ top: 8, right: 14, left: 0, bottom: 0 }}
         >
           <defs>
             <linearGradient id='incomeFill' x1='0' y1='0' x2='0' y2='1'>
@@ -72,6 +72,9 @@ export function IncomeExpenseAreaChart({
             dataKey='label'
             tickLine={false}
             axisLine={false}
+            interval={0}
+            // "set. de 26" only fits as "set"; the tooltip has the year.
+            tickFormatter={(label) => String(label).slice(0, 3)}
             tick={{ fill: '#a3a3a3', fontSize: 12 }}
           />
           <YAxis
@@ -94,7 +97,7 @@ export function IncomeExpenseAreaChart({
             labelStyle={{ color: '#f5f5f5' }}
             formatter={(value) => formatCurrencyCompact(Number(value))}
           />
-          <Legend />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
           <Area
             type='monotone'
             dataKey='income'
@@ -102,7 +105,6 @@ export function IncomeExpenseAreaChart({
             stroke='#34D399'
             fill='url(#incomeFill)'
             strokeWidth={2.5}
-            className='neon-line-green'
           />
           <Area
             type='monotone'
@@ -111,7 +113,6 @@ export function IncomeExpenseAreaChart({
             stroke='#FFB800'
             fill='url(#expenseFill)'
             strokeWidth={2.5}
-            className='neon-line-amber'
           />
         </AreaChart>
       </ResponsiveContainer>

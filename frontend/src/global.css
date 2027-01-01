@@ -74,7 +74,7 @@ html {
   --destructive: #ef4444;
   --border: rgb(255 255 255 / 0.08);
   --input: rgb(255 255 255 / 0.1);
-  --ring: rgb(255 255 255 / 0.2);
+  --ring: rgb(255 255 255 / 0.6);
   --chart-1: #ffb800;
   --chart-2: #34d399;
   --chart-3: #60a5fa;
@@ -89,16 +89,21 @@ html {
   --sidebar-accent: #1a1a1a;
   --sidebar-accent-foreground: #f5f5f5;
   --sidebar-border: rgb(255 255 255 / 0.08);
-  --sidebar-ring: rgb(255 255 255 / 0.2);
+  --sidebar-ring: rgb(255 255 255 / 0.6);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
 
   body {
     @apply bg-background text-foreground antialiased;
+  }
+
+  /* Focused only by code, when the button in use left the page. */
+  h1:focus {
+    outline: none;
   }
 
   button:not(:disabled),
@@ -116,6 +121,13 @@ html {
 
   html {
     @apply font-sans;
+  }
+
+  /* A focused control never stops behind the fixed phone menu. */
+  @media (width < 48rem) {
+    html {
+      scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    }
   }
 }
 

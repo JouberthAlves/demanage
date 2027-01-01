@@ -108,3 +108,38 @@ test('F06: early payment is attributed to its actual cash month without double d
     0,
   );
 });
+
+test('weekly expenses enter the balance one real date at a time', () => {
+  const weekly: RecurringExpense = {
+    id: 'weekly',
+    name: 'Faxina',
+    amount: 120.1,
+    category: 'outro',
+    frequency: 'semanal',
+    dueDay: 3,
+    startsAt: '2026-12-03',
+  };
+  const on = (day: string) =>
+    expenseContributionThisMonth(weekly, new Date(`${day}T15:00:00.000Z`));
+  assert.equal(on('2026-12-02'), 0);
+  assert.equal(on('2026-12-03'), 120.1);
+  assert.equal(on('2026-12-14'), 240.2);
+  assert.equal(on('2026-12-31'), 600.5);
+  // January has four Thursdays; the weekday comes from the first occurrence.
+  assert.equal(on('2027-01-31'), 480.4);
+  assert.equal(
+    expenseContributionThisMonth(
+      { ...weekly, endsAt: '2026-12-10' },
+      new Date('2026-12-31T15:00:00.000Z'),
+    ),
+    240.2,
+  );
+  // On the card nothing leaves the balance until the invoice.
+  assert.equal(
+    expenseContributionThisMonth(
+      { ...weekly, cardId: 'c1' },
+      new Date('2026-12-31T15:00:00.000Z'),
+    ),
+    0,
+  );
+});

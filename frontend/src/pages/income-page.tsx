@@ -12,33 +12,58 @@ import { IncomeTable } from '@/components/income/income-table';
 import { useIncomeActions } from '@/components/income/use-income-actions';
 import { PageHeader } from '@/components/layout/page-header';
 import { SectionPanel } from '@/components/layout/section-panel';
-import { PiggyCashStatus } from '@/components/shared/piggy-cash-status';
 import {
   ListEmpty,
   ListError,
   ListFooter,
   ListLoading,
+  ListNotice,
 } from '@/components/shared/schedule-form/list-parts';
 import { Button } from '@/components/ui/button';
+import { INCOME_TYPE_LABELS } from '@/data/labels';
+import { useCustomTags } from '@/hooks/use-custom-tags';
 import { useEntries } from '@/hooks/use-entries';
 import { useFinancialNow } from '@/hooks/use-financial-now';
-import { useMonthlyIncome } from '@/hooks/use-monthly-history';
+import {
+  useAssetCashTransactions,
+  useFinancialHistory,
+  useMonthlyIncome,
+} from '@/hooks/use-monthly-history';
 import { usePiggyCashMovements } from '@/hooks/use-piggy-banks';
+import { useUrlFilters } from '@/hooks/use-url-filters';
 import { incomeContributionThisMonth } from '@/lib/income-schedule';
-import { matchesListFilter } from '@/lib/list-filter';
+import { matchesListFilter, resolveFilterValue } from '@/lib/list-filter';
 import type { Income } from '@/types/finance';
 
+const FILTER_KEYS = ['busca', 'tipo'] as const;
+const NO_INCOMES: Income[] = [];
+
 export function IncomePage() {
-  const { data: incomes = [], isLoading, isError } = useEntries();
-  const total = useMonthlyIncome();
+  const entries = useEntries();
+  const incomes = entries.data ?? NO_INCOMES;
+  const monthlyTotal = useMonthlyIncome();
+  const history = useFinancialHistory();
   const piggyCash = usePiggyCashMovements();
+  const assetCash = useAssetCashTransactions();
   const now = useFinancialNow();
   const actions = useIncomeActions(now);
 
-  const [search, setSearch] = useState('');
-  const [type, setType] = useState('all');
+  const customTags = useCustomTags('income');
+  const [filters, setFilters] = useUrlFilters(FILTER_KEYS);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Income | null>(null);
+
+  const search = filters.busca;
+  const type = resolveFilterValue(
+    filters.tipo,
+    [
+      ...Object.keys(INCOME_TYPE_LABELS),
+      ...(customTags.data ?? []).map((tag) => `tag:${tag.id}`),
+    ],
+    'all',
+    !filters.tipo.startsWith('tag:') || customTags.isSuccess,
+  );
+  const filtering = search.trim() !== '' || type !== 'all';
 
   const filtered = useMemo(
     () =>
@@ -57,6 +82,34 @@ export function IncomePage() {
     [filtered, now],
   );
 
+  // A partial sum would look like a real total: wait for every source of it.
+  const totalFailed = history.isError || piggyCash.isError || assetCash.isError;
+  const total =
+    history.data && piggyCash.data && !assetCash.isPending && !totalFailed
+      ? monthlyTotal
+      : null;
+
+  // One button per screen: it brings back everything that failed.
+  const retry = {
+    retrying:
+      entries.isFetching ||
+      (totalFailed && (history.isFetching || piggyCash.isFetching)),
+    onRetry: () => {
+      if (entries.isError) void entries.refetch();
+      if (history.isError) void history.refetch();
+      if (piggyCash.isError) void piggyCash.refetch();
+      if (assetCash.isError) void assetCash.refetch();
+    },
+  };
+  const listFailed = entries.isError && !entries.data;
+  const notice = listFailed
+    ? null
+    : entries.isError
+      ? 'Não foi possível atualizar. A lista pode estar desatualizada.'
+      : totalFailed
+        ? 'Não foi possível somar este mês.'
+        : null;
+
   function openForm(income: Income | null) {
     if (income?.type === 'salario') {
       toast.error('O salário é gerenciado na aba Perfil');
@@ -73,39 +126,42 @@ export function IncomePage() {
         title='Entradas'
         description='Salário, freelances e outras fontes de renda.'
         actions={
-          <Button onClick={() => openForm(null)} className='rounded-lg'>
+          <Button
+            onClick={() => openForm(null)}
+            className='rounded-lg max-md:h-11'
+          >
             <Plus className='size-4' />
             Nova entrada
           </Button>
         }
       />
 
-      {!piggyCash.data || piggyCash.isError ? (
-        <PiggyCashStatus
-          isError={piggyCash.isError}
-          isFetching={piggyCash.isFetching}
-          onRetry={() => void piggyCash.refetch()}
-        />
-      ) : (
-        <IncomeSummaryHero
-          count={incomes.length}
-          total={total}
-          filteredTotal={filteredTotal}
-        />
-      )}
-
       <SectionPanel>
         <IncomeFiltersBar
           search={search}
-          onSearchChange={setSearch}
+          onSearchChange={(busca) => setFilters({ busca })}
           type={type}
-          onTypeChange={setType}
+          onTypeChange={(value) =>
+            setFilters({ tipo: value === 'all' ? '' : value })
+          }
+          customTags={customTags.data ?? []}
         />
 
-        {isLoading ? (
+        {notice ? <ListNotice message={notice} {...retry} /> : null}
+        {totalFailed ? null : (
+          <IncomeSummaryHero
+            total={total}
+            filteredTotal={filtering && entries.data ? filteredTotal : null}
+          />
+        )}
+
+        {listFailed ? (
+          <ListError
+            message='Não foi possível carregar as entradas.'
+            {...retry}
+          />
+        ) : !entries.data ? (
           <ListLoading />
-        ) : isError ? (
-          <ListError message='Não foi possível carregar as entradas.' />
         ) : filtered.length === 0 ? (
           <ListEmpty
             icon={TrendingUp}
@@ -116,7 +172,7 @@ export function IncomePage() {
           />
         ) : (
           <>
-            <div className='space-y-3 md:hidden'>
+            <div className='space-y-3 lg:hidden'>
               {filtered.map((income) => (
                 <IncomeListCard
                   key={income.id}
@@ -139,15 +195,9 @@ export function IncomePage() {
               onEdit={openForm}
               onDelete={actions.askDelete}
             />
+            <ListFooter count={filtered.length} noun='entrada' />
           </>
         )}
-
-        <ListFooter
-          count={filtered.length}
-          noun='entrada'
-          filteredTotal={filteredTotal}
-          total={total}
-        />
       </SectionPanel>
 
       <IncomeFormDialog

@@ -5,6 +5,7 @@ CREATE TEMP TABLE "Card" (
   "limit" numeric(12, 2),
   "closingDay" integer NOT NULL,
   "pendingClosingDay" integer,
+  "dueDay" integer,
   "archivedAt" timestamp(3),
   "expiresAt" timestamp(3),
   "lastInvoicedOn" timestamp(3),
@@ -45,14 +46,14 @@ CREATE TEMP TABLE "ExpenseObligationVersion" (
   "splits" jsonb NOT NULL
 );
 INSERT INTO "Card" (
-  "id", "userId", "name", "limit", "closingDay", "pendingClosingDay",
+  "id", "userId", "name", "limit", "closingDay", "pendingClosingDay", "dueDay",
   "archivedAt", "expiresAt", "lastInvoicedOn", "lastBillingProcessedAt",
   "createdAt", "updatedAt"
 ) VALUES
-  ('card-a-old', 'synthetic-owner-a', 'Old', 200.00, 5, 8, NULL, '2026-06-05 12:00:00', '2026-05-05 12:00:00', '2026-05-06 12:00:00', '2026-01-01 12:00:00', '2026-01-02 12:00:00'),
-  ('card-a-new', 'synthetic-owner-a', 'New', NULL, 10, NULL, NULL, NULL, NULL, NULL, '2026-02-01 12:00:00', '2026-02-02 12:00:00'),
-  ('card-a-archived', 'synthetic-owner-a', 'Archived', 500.00, 10, NULL, '2026-06-04 12:00:00', NULL, NULL, NULL, '2026-06-03 12:00:00', '2026-06-04 12:00:00'),
-  ('card-b', 'synthetic-owner-b', 'Other owner', 100.00, 5, NULL, NULL, NULL, '2026-05-05 12:00:00', '2026-05-06 12:00:00', '2026-03-01 12:00:00', '2026-03-02 12:00:00');
+  ('card-a-old', 'synthetic-owner-a', 'Old', 200.00, 5, 8, 25, NULL, '2026-06-05 12:00:00', '2026-05-05 12:00:00', '2026-05-06 12:00:00', '2026-01-01 12:00:00', '2026-01-02 12:00:00'),
+  ('card-a-new', 'synthetic-owner-a', 'New', NULL, 10, NULL, NULL, NULL, NULL, NULL, NULL, '2026-02-01 12:00:00', '2026-02-02 12:00:00'),
+  ('card-a-archived', 'synthetic-owner-a', 'Archived', 500.00, 10, NULL, NULL, '2026-06-04 12:00:00', NULL, NULL, NULL, '2026-06-03 12:00:00', '2026-06-04 12:00:00'),
+  ('card-b', 'synthetic-owner-b', 'Other owner', 100.00, 5, NULL, NULL, NULL, NULL, '2026-05-05 12:00:00', '2026-05-06 12:00:00', '2026-03-01 12:00:00', '2026-03-02 12:00:00');
 INSERT INTO "Expense" (
   "id", "userId", "cardId", "amount", "isInvoice", "frequency", "dueDay",
   "startsAt", "occurredAt", "systemOrigin", "createdAt"

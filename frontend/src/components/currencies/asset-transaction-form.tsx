@@ -184,7 +184,10 @@ export function AssetTransactionForm({
                   form.setCostBasisKnown(checked === true)
                 }
               />
-              <Label htmlFor='asset-cost-basis-known' className='cursor-pointer'>
+              <Label
+                htmlFor='asset-cost-basis-known'
+                className='cursor-pointer max-md:min-h-11'
+              >
                 Informei também o custo real deste saldo manual
               </Label>
             </div>

@@ -97,6 +97,7 @@ export function CustomTagSelect({
         onOpenChange={setTagDialogOpen}
         scope={scope}
         onCreated={(tag) => onChange(`tag:${tag.id}`)}
+        returnFocusTo={id}
       />
     </>
   );

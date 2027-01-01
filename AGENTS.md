@@ -41,7 +41,7 @@ Espelha o padrão `frontend/` + `backend/` usado em outros apps do autor (ex.: r
 | Bundler | Vite 8 |
 | Estilo | Tailwind 4 + shadcn/Radix |
 | Rotas | React Router 8 |
-| Estado local | Zustand (cache da API, sem `persist`) |
+| Estado local | Zustand (sessão e calendário); dados da API no React Query |
 | Gráficos | Recharts (tema dark neon) |
 | Toasts | sonner |
 | Pacotes | pnpm |
@@ -54,9 +54,10 @@ Express 5 + TypeScript, Prisma 7 e PostgreSQL. A API fornece autenticação, dad
 
 | Rota | Página | Função |
 |------|--------|--------|
-| `/` | Dashboard | KPIs + gráficos neon |
+| `/` | Dashboard | Saldo, previsão até o salário, próximas contas e gráficos |
 | `/perfil` | Perfil | Nome, salário, cartões |
-| `/despesas` | Despesas | CRUD despesas recorrentes |
+| `/calendario` | Calendário | Entradas, vencimentos e faturas por dia; pagar e confirmar |
+| `/despesas` | Despesas | Despesas por mês; filtros ficam no endereço |
 | `/entradas` | Entradas | CRUD entradas |
 
 ## Onde mexer
@@ -67,10 +68,14 @@ frontend/src/
   pages/layout/          # AppLayout
   components/
     layout/              # sidebar, topbar, page-header
-    dashboard/           # KPI + charts
+    dashboard/           # previsão até o salário (lib/runway.ts) + charts
+    calendar/            # grade do mês + painel do dia
+    quick-entry/         # lançamento por frase (leitor em lib/quick-entry*.ts)
+    installments/        # progresso das parcelas
     expenses/ income/ profile/
     ui/                  # shadcn (gerado; evitar editar sem necessidade)
-  stores/finance-store.ts
+  hooks/use-*.ts         # dados da API (React Query)
+  stores/                # sessão e calendário (Zustand)
   types/finance.ts
   data/labels.ts
   lib/format.ts
@@ -81,7 +86,7 @@ frontend/src/
 ## Dados (fase atual)
 
 - Auth: `useAuthStore` — nome/salário/notas via `/auth/*` (sem localStorage)
-- Domínio: Entradas/Despesas/Cartões via API; cache em `useFinanceStore` (sem persist)
+- Domínio: Entradas/Despesas/Cartões via API; cache no React Query, um QueryClient por sessão (`App.tsx`)
 - Labels: `data/labels.ts`
 - Boas-vindas usam `user.name` da sessão
 

@@ -115,7 +115,7 @@ export function ScheduleFields({
           <p className='text-xs text-muted-foreground'>
             {firstLabel} em <span className='text-foreground'>{preview}</span>
             {frequency === 'semanal'
-              ? ' · semanal equivale a ~4× no mês.'
+              ? ', depois repete toda semana.'
               : ', depois repete todo mês.'}
           </p>
         ) : (

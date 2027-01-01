@@ -164,7 +164,7 @@ function PiggyForm({
           <span className='font-medium text-foreground'>
             {formatCurrency(previewMonthly)}
           </span>{' '}
-          · {previewMonths} mês{previewMonths === 1 ? '' : 'es'}
+          · {previewMonths} {previewMonths === 1 ? 'mês' : 'meses'}
         </p>
       ) : null}
 
@@ -187,7 +187,7 @@ function PiggyForm({
 
       <label
         htmlFor='piggy-emergency'
-        className='flex cursor-pointer items-center gap-2 text-sm'
+        className='flex cursor-pointer items-center gap-2 text-sm max-md:min-h-11'
       >
         <Checkbox
           id='piggy-emergency'

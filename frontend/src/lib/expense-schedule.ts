@@ -1,9 +1,10 @@
-import { monthlyAmount } from '@/data/labels';
 import { currentMonthKey, dayKeyOf, monthKeyOf, todayKey } from '@/lib/dates';
 import { expenseCashAmount } from '@/lib/expense-splits';
+import { fromCents, toCents } from '@/lib/money';
 import {
   isSameMonth,
   isWithinSchedule,
+  occurrenceProgress,
   scheduledDayThisMonth,
 } from '@/lib/schedule';
 import type { RecurringExpense } from '@/types/finance';
@@ -28,6 +29,14 @@ export function isExpenseInvoicePaidThisMonth(
   );
 }
 
+/** Real weekly debits of this month: how many already happened, and the total. */
+export function weeklyExpenseProgress(
+  expense: RecurringExpense,
+  now: Date = new Date(),
+) {
+  return occurrenceProgress({ ...expense, dayOfMonth: expense.dueDay }, now);
+}
+
 function debitDayThisMonth(expense: RecurringExpense, now: Date) {
   return scheduledDayThisMonth(expense.dueDay ?? 1, now);
 }
@@ -37,6 +46,9 @@ export function isExpenseScheduledThisMonth(
   now: Date = new Date(),
 ) {
   if (expense.isInvoice || expense.frequency === 'unica') return false;
+  if (expense.frequency === 'semanal') {
+    return weeklyExpenseProgress(expense, now).total > 0;
+  }
   return isWithinSchedule(debitDayThisMonth(expense, now), expense);
 }
 
@@ -52,6 +64,9 @@ export function isExpenseAutoDebitedThisMonth(
   now: Date = new Date(),
 ) {
   if (!isExpenseScheduledThisMonth(expense, now)) return false;
+  if (expense.frequency === 'semanal') {
+    return weeklyExpenseProgress(expense, now).reached > 0;
+  }
   return todayKey(now) >= debitDayThisMonth(expense, now);
 }
 
@@ -129,6 +144,10 @@ export function expenseContributionThisMonth(
   if (paidCurrentCycle || !isExpenseDebitedThisMonth(expense, now)) {
     return paidAmount;
   }
-  const cash = expenseCashAmount(expense);
-  return paidAmount + (cash > 0 ? monthlyAmount(cash, expense.frequency) : 0);
+  const cash = Math.max(0, toCents(expenseCashAmount(expense)));
+  const times =
+    expense.frequency === 'semanal'
+      ? weeklyExpenseProgress(expense, now).reached
+      : 1;
+  return fromCents(toCents(paidAmount) + cash * times);
 }

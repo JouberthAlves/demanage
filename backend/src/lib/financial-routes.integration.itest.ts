@@ -1126,3 +1126,33 @@ test('card limit reserves every charge of an open cycle longer than a month', as
     await cleanupUser(user.id);
   }
 });
+
+test('card due day round trips, survives other edits and can be cleared', async () => {
+  const user = await createUser('Card due day');
+  const api = await startApi(user.id);
+  const dueDayOf = (data: unknown) => (data as { dueDay: number | null }).dueDay;
+
+  try {
+    const created = await api.request('/cards', 'POST', {
+      name: 'Nubank',
+      closingDay: 18,
+      dueDay: 25,
+    });
+    assert.equal(created.response.status, 201);
+    assert.equal(dueDayOf(created.data), 25);
+    const path = `/cards/${(created.data as { id: string }).id}`;
+
+    const renamed = await api.request(path, 'PATCH', { name: 'Roxinho' });
+    assert.equal(dueDayOf(renamed.data), 25);
+
+    const invalid = await api.request(path, 'PATCH', { dueDay: 32 });
+    assert.equal(invalid.response.status, 400);
+
+    const cleared = await api.request(path, 'PATCH', { dueDay: null });
+    assert.equal(cleared.response.status, 200);
+    assert.equal(dueDayOf(cleared.data), null);
+  } finally {
+    await api.close();
+    await cleanupUser(user.id);
+  }
+});

@@ -11,7 +11,7 @@ import {
   BUILTIN_EXPENSE_CATEGORY_LABELS,
   EXPENSE_CATEGORY_LABELS,
 } from '@/data/labels';
-import { parseDayKey, todayKey } from '@/lib/dates';
+import { addMonths, parseDayKey, parseMonthKey, todayKey } from '@/lib/dates';
 import {
   CARD_FIELD_IDS,
   computeSplitShares,
@@ -26,6 +26,7 @@ import {
   formatCurrency,
   parseCurrencyInput,
 } from '@/lib/format';
+import { dayInMonth } from '@/lib/schedule';
 import type {
   Card,
   ExpenseCategory,
@@ -49,6 +50,8 @@ export type ExpenseFormState = {
   occurredAt: string;
   endsAt: string;
   notes: string;
+  /** How many times it is charged, kept while the day or month changes. */
+  installments?: number;
 };
 
 export {
@@ -184,6 +187,60 @@ export function applyExpenseFrequency(
     dueMonth: schedule.month,
     endsAt: schedule.endsAt,
   };
+}
+
+type ScheduleContext = { now: Date; previousStartsAt?: string | null };
+
+/** Monthly charges between the first one and the end date. */
+function countInstallments(form: ExpenseFormState, context: ScheduleContext) {
+  const schedule = resolveSchedule(
+    { day: form.dueDay, month: form.dueMonth },
+    context,
+  );
+  const first = parseMonthKey(schedule?.startsAt);
+  const last = parseDayKey(form.endsAt);
+  if (!schedule || !first || !last) return undefined;
+  const months = (last.year - first.year) * 12 + last.month - first.month;
+  const charged =
+    dayInMonth(form.endsAt.slice(0, 7), schedule.day) <= form.endsAt;
+  const count = charged ? months + 1 : months;
+  return count > 0 ? count : undefined;
+}
+
+/**
+ * Applies typed changes. Moving the day or the month of an installment
+ * purchase moves its end too: 12 installments stay 12.
+ */
+export function applyExpenseChanges(
+  form: ExpenseFormState,
+  changes: Partial<ExpenseFormState>,
+  context: ScheduleContext,
+): ExpenseFormState {
+  const next = { ...form, ...changes };
+  if (changes.endsAt != null && changes.endsAt !== form.endsAt) {
+    delete next.installments;
+    return next;
+  }
+  const moved = next.dueDay !== form.dueDay || next.dueMonth !== form.dueMonth;
+  if (!moved || form.frequency !== 'mensal' || !form.endsAt) return next;
+
+  const installments =
+    form.installments ??
+    (form.categoryKey === 'parcela'
+      ? countInstallments(form, context)
+      : undefined);
+  if (!installments) return next;
+  next.installments = installments;
+  // While the day is being typed the end waits for a valid one.
+  const schedule = resolveSchedule(
+    { day: next.dueDay, month: next.dueMonth },
+    context,
+  );
+  if (schedule) {
+    const last = addMonths(schedule.startsAt.slice(0, 7), installments - 1);
+    next.endsAt = dayInMonth(last, schedule.day);
+  }
+  return next;
 }
 
 /** Switches the payment mode, picking sensible default cards. */

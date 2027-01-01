@@ -19,8 +19,9 @@ Não é um ERP nem um open banking. É o controle do mês: o que entra, o que sa
 
 | Área | Rota | O que faz |
 | --- | --- | --- |
-| Dashboard | `/` | KPIs do mês, saldo até hoje, gráficos e total no cofre |
-| Despesas | `/despesas` | CRUD com frequência, cartão/PIX (split), categorias e término |
+| Dashboard | `/` | Saldo de hoje, previsão até o próximo salário, próximas contas, gastos por categoria e parcelas |
+| Calendário | `/calendario` | Mês com entradas, vencimentos e faturas por dia; pagar e confirmar ali mesmo |
+| Despesas | `/despesas` | Despesas por mês, com frequência, cartão/PIX (split), categorias, término e parcelas |
 | Cofrinho | `/cofrinho` | Metas de poupança, depósito/saque, auto-débito e arquivar |
 | Entradas | `/entradas` | Salário, freela e outras; dia de recebimento e término |
 | Perfil | `/perfil` | Nome, salário, cartões, código de recuperação |
