@@ -2308,3 +2308,13 @@ test('benefits, tips and work done for somebody may be money in', () => {
     /escreva "todo mês"/,
   );
 });
+
+test('a long run of linking words is read at once', () => {
+  const start = performance.now();
+  for (const word of ['de', 'com', 'e']) {
+    const text = `30 ovos ${`${word} `.repeat(36)}x y 22`;
+    assert.deepEqual(issues(text), ['amount'], text);
+  }
+  const spent = performance.now() - start;
+  assert.ok(spent < 1_000, `took ${Math.round(spent)} ms`);
+});

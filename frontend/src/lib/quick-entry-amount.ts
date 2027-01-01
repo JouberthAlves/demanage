@@ -366,6 +366,20 @@ function askWhich({ cents }: AmountMatch) {
   return `Se ${plain(cents)} é o valor, escreva "R$ ${plain(cents)}"`;
 }
 
+const LINKS = wordSet('de do da com e r$ por');
+
+/** One thing: "ovos", "pao de queijo com cafe". Never two loose words. */
+function isOneThing(said: string) {
+  const [head, ...rest] = said.split(' ');
+  return (
+    head !== '' &&
+    rest.every(
+      (word, at) =>
+        LINKS.has(word) || (word !== '' && LINKS.has(rest[at - 1] ?? '')),
+    )
+  );
+}
+
 /** "80 em 5 cervejas" and "30 ovos 22", but not "90 lucas uber 15". */
 function isRealCount(tokens: Token[], other: AmountMatch, chosen: AmountMatch) {
   // "mercado 20 100 pães": the value may be the count.
@@ -382,7 +396,7 @@ function isRealCount(tokens: Token[], other: AmountMatch, chosen: AmountMatch) {
   if (unsure && !first) return false;
   if (other.cents <= chosen.cents) return true;
   const things = phraseAt(tokens, other.end, chosen.index - other.end);
-  return first && /^\S+( (de|do|da|com|e|r\$|por)( \S+)?)*$/.test(things);
+  return first && isOneThing(things);
 }
 
 /**
