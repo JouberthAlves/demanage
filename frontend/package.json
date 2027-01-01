@@ -62,6 +62,7 @@
       "browserslist": "4.28.7",
       "cross-spawn@7": "7.1.1",
       "follow-redirects": "1.16.2",
+      "js-yaml@4": "4.3.3",
       "minimatch@10": "11.0.25",
       "minimatch@11": "11.0.25",
       "picomatch@2": "2.3.2",
