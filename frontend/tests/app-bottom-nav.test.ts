@@ -26,7 +26,7 @@ test('the phone bar has five places, with the new entry in the middle', () => {
   const places = [...render('/').matchAll(/<li[^>]*>(.*?)<\/li>/g)].map(
     ([, content]) =>
       /aria-label="([^"]*)"/.exec(content!)?.[1] ??
-      content!.replace(/<[^>]*>/g, ''),
+      content!.split(/<[^>]*>/).join(''),
   );
   assert.deepEqual(places, [
     'Início',
