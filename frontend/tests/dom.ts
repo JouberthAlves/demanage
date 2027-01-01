@@ -1,6 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { Window } from 'happy-dom';
 
+/** AbortController stays Node's: its Request refuses any other signal. */
 const DOM_KEYS = [
   'document',
   'navigator',
@@ -20,8 +21,6 @@ const DOM_KEYS = [
   'MouseEvent',
   'MutationObserver',
   'ResizeObserver',
-  'AbortController',
-  'AbortSignal',
 ];
 
 type TestDom = {
